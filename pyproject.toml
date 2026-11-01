@@ -7,3 +7,7 @@ name = "deskglide"
 version = "1.0.0"
 description = "Open-source, paywall-free voice-controlled Windows desktop AI agent."
 requires-python = ">=3.11"
+license = {text = "MIT"}
+dependencies = [
+    "pywebview>=5.3",
+    "mss>=9.0",
