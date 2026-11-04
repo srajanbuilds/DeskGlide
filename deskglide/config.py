@@ -146,3 +146,28 @@ PROVIDER_PRESETS: dict[str, dict[str, Any]] = {
         "needs_key": False,
     },
 }
+
+
+@dataclass
+class Settings:
+    provider: str = "gemini"
+    model: str = "gemini-flash-lite-latest"
+    custom_base_url: str = ""
+    live_model: str = "gemini-3.1-flash-live-preview"
+    stt_mode: str = "provider"  # "provider" | "local_whisper" | "off"
+    whisper_url: str = "http://127.0.0.1:8178/v1"
+    tts_enabled: bool = True
+    language: str = "auto"  # "auto" | "en" | "hi" | "hinglish"
+    mode: str = "act"  # "act" | "preview" | "teach"
+    max_steps: int = 25
+    confirm_risky: bool = True
+    pause_on_mouse: bool = True
+    glide_cursor: bool = True
+    show_overlay: bool = True
+    shared_app: str = ""  # Empty = entire screen; otherwise process/title filter
+    blocked_apps: list[str] = field(
+        default_factory=lambda: ["keepass", "1password", "bitwarden", "dashlane", "lastpass"]
+    )
+    screenshot_max_width: int = 1024
+    screenshot_quality: int = 65
+    mcp_http_enabled: bool = False
