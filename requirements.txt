@@ -2,3 +2,7 @@ pywebview>=5.3
 mss>=9.0
 uiautomation>=2.0
 sounddevice>=0.5
+keyring>=25.0
+websockets>=13.0
+pystray>=0.19
+Pillow>=10.0
