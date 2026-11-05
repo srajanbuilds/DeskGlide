@@ -221,3 +221,27 @@ def _atomic_write_text(path: Path, text: str) -> None:
 
 def save_settings(settings: Settings) -> None:
     ensure_dirs()
+    settings.ensure_defaults()
+    with _lock:
+        _atomic_write_text(SETTINGS_FILE, json.dumps(asdict(settings), indent=2))
+
+
+# --- API Key storage via Windows Credential Manager (keyring) ---
+
+
+def get_api_key(provider: str) -> str:
+    """Retrieve API key from Windows Credential Manager, falling back to env var."""
+    key = ""
+    try:
+        import keyring
+
+        val = keyring.get_password(KEYRING_SERVICE, f"api_key:{provider}")
+        if val:
+            key = val.strip()
+    except Exception:
+        pass
+    if not key:
+        env_var = PROVIDER_PRESETS.get(provider, {}).get("env_var", "")
+        if env_var:
+            key = os.environ.get(env_var, "").strip()
+    return key
