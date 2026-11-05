@@ -245,3 +245,28 @@ def get_api_key(provider: str) -> str:
         if env_var:
             key = os.environ.get(env_var, "").strip()
     return key
+
+
+def set_api_key(provider: str, value: str) -> bool:
+    """Store or delete API key in Windows Credential Manager."""
+    value = value.strip()
+    try:
+        import keyring
+
+        if value:
+            keyring.set_password(KEYRING_SERVICE, f"api_key:{provider}", value)
+        else:
+            try:
+                keyring.delete_password(KEYRING_SERVICE, f"api_key:{provider}")
+            except Exception:
+                pass
+        return True
+    except Exception:
+        return False
+
+
+def has_api_key(provider: str) -> bool:
+    return bool(get_api_key(provider))
+
+
+# --- Persistent memory ---
