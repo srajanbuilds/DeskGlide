@@ -196,3 +196,28 @@ def ensure_dirs() -> None:
 
 
 def load_settings() -> Settings:
+    ensure_dirs()
+    with _lock:
+        if SETTINGS_FILE.exists():
+            try:
+                raw = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
+                known = {k: v for k, v in raw.items() if k in Settings.__dataclass_fields__}
+                s = Settings(**known)
+                s.ensure_defaults()
+                return s
+            except Exception:
+                pass
+        s = Settings()
+        s.ensure_defaults()
+        save_settings(s)
+        return s
+
+
+def _atomic_write_text(path: Path, text: str) -> None:
+    tmp = path.with_suffix(path.suffix + f".{os.getpid()}.{threading.get_ident()}.tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def save_settings(settings: Settings) -> None:
+    ensure_dirs()
