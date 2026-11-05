@@ -270,3 +270,28 @@ def has_api_key(provider: str) -> bool:
 
 
 # --- Persistent memory ---
+
+
+def load_memory() -> list[str]:
+    ensure_dirs()
+    with _lock:
+        if MEMORY_FILE.exists():
+            try:
+                data = json.loads(MEMORY_FILE.read_text(encoding="utf-8"))
+                if isinstance(data, list):
+                    return [str(x) for x in data if str(x).strip()]
+            except Exception:
+                pass
+        return []
+
+
+def save_memory(facts: list[str]) -> None:
+    ensure_dirs()
+    cleaned = []
+    seen = set()
+    for f in facts:
+        t = str(f).strip()
+        if t and t.lower() not in seen:
+            cleaned.append(t)
+            seen.add(t.lower())
+    with _lock:
