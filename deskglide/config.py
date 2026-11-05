@@ -171,3 +171,28 @@ class Settings:
     screenshot_max_width: int = 1024
     screenshot_quality: int = 65
     mcp_http_enabled: bool = False
+    mcp_http_port: int = 47821
+    mcp_token: str = ""
+
+    def ensure_defaults(self) -> None:
+        if self.provider not in PROVIDER_PRESETS:
+            self.provider = "gemini"
+        if not self.model or (
+            self.provider == "gemini" and self.model == "gemini-2.5-flash"
+        ):
+            self.model = PROVIDER_PRESETS[self.provider]["default_model"]
+        if not self.live_model or self.live_model == "gemini-2.5-flash-native-audio-preview-12-2025":
+            self.live_model = PROVIDER_PRESETS["gemini"]["live_model"]
+        if not self.mcp_token:
+            self.mcp_token = secrets.token_urlsafe(24)
+
+
+_lock = threading.RLock()
+
+
+def ensure_dirs() -> None:
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    RUNS_DIR.mkdir(parents=True, exist_ok=True)
+
+
+def load_settings() -> Settings:
