@@ -295,3 +295,28 @@ def save_memory(facts: list[str]) -> None:
             cleaned.append(t)
             seen.add(t.lower())
     with _lock:
+        _atomic_write_text(MEMORY_FILE, json.dumps(cleaned[-100:], indent=2))
+
+
+def add_memory(fact: str) -> list[str]:
+    with _lock:
+        facts = load_memory()
+        facts.append(fact)
+        save_memory(facts)
+        return load_memory()
+
+
+def clear_memory() -> None:
+    save_memory([])
+
+
+# --- Run History (never stores screenshots) ---
+
+
+def save_run(run_record: dict[str, Any]) -> Path:
+    ensure_dirs()
+    ts = time.strftime("%Y%m%d_%H%M%S")
+    rid = run_record.get("id") or f"{ts}_{secrets.token_hex(3)}"
+    run_record["id"] = rid
+    run_record.setdefault("timestamp", time.time())
+    path = RUNS_DIR / f"{rid}.json"
