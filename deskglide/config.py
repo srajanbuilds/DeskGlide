@@ -320,3 +320,28 @@ def save_run(run_record: dict[str, Any]) -> Path:
     run_record["id"] = rid
     run_record.setdefault("timestamp", time.time())
     path = RUNS_DIR / f"{rid}.json"
+    with _lock:
+        path.write_text(json.dumps(run_record, indent=2, ensure_ascii=False), encoding="utf-8")
+    return path
+
+
+def list_runs(limit: int = 40) -> list[dict[str, Any]]:
+    ensure_dirs()
+    files = sorted(RUNS_DIR.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
+    out = []
+    for f in files[:limit]:
+        try:
+            out.append(json.loads(f.read_text(encoding="utf-8")))
+        except Exception:
+            continue
+    return out
+
+
+def clear_runs() -> None:
+    ensure_dirs()
+    with _lock:
+        for f in RUNS_DIR.glob("*.json"):
+            try:
+                f.unlink()
+            except Exception:
+                pass
