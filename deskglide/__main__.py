@@ -15,3 +15,11 @@ def main(argv: list[str] | None = None) -> int:
         description="DeskGlide — Free, open-source voice-controlled Windows desktop AI agent.",
     )
     parser.add_argument("--version", action="version", version=f"DeskGlide {__version__}")
+    parser.add_argument("--mcp", action="store_true", help="Run as an MCP server over stdio.")
+    parser.add_argument("--mcp-http", action="store_true", help="Run as a loopback HTTP MCP server (127.0.0.1).")
+    parser.add_argument("--port", type=int, default=47821, help="Port for --mcp-http.")
+    parser.add_argument("--run", type=str, default="", help="Run a single task headlessly from CLI.")
+    parser.add_argument("--demo", action="store_true", help="Run the offline visual demo.")
+    args = parser.parse_args(argv)
+
+    if args.mcp:
