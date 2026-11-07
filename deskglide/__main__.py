@@ -32,3 +32,12 @@ def main(argv: list[str] | None = None) -> int:
         from deskglide.config import load_settings
         from deskglide.mcp_server import McpHttpServer
         from deskglide.win32_core import enable_dpi_awareness
+
+        enable_dpi_awareness()
+        s = load_settings()
+        srv = McpHttpServer(port=args.port, token=s.mcp_token, get_settings=lambda: s)
+        srv.start()
+        print(f"DeskGlide MCP HTTP listening on http://127.0.0.1:{args.port}/mcp")
+        print(f"Authorization: Bearer {s.mcp_token}")
+        try:
+            while True:
