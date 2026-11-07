@@ -23,3 +23,12 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if args.mcp:
+        from deskglide.mcp_server import run_stdio_server
+
+        run_stdio_server()
+        return 0
+
+    if args.mcp_http:
+        from deskglide.config import load_settings
+        from deskglide.mcp_server import McpHttpServer
+        from deskglide.win32_core import enable_dpi_awareness
