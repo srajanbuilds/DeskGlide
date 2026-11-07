@@ -41,3 +41,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Authorization: Bearer {s.mcp_token}")
         try:
             while True:
+                time.sleep(1.0)
+        except KeyboardInterrupt:
+            srv.stop()
+        return 0
+
+    if args.run or args.demo:
+        from deskglide.agent import DesktopAgent
+        from deskglide.config import load_settings
