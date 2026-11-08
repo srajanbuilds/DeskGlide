@@ -58,3 +58,11 @@ def main(argv: list[str] | None = None) -> int:
         def _ev(ev: dict) -> None:
             t = ev.get("type")
             if t == "step":
+                print(f"  -> {ev['step'].get('summary')}")
+            elif t == "confirm":
+                ans = input(f"[CONFIRM] {ev['reason']} (y/N): ").strip().lower()
+                agent.respond_confirm(ans in {"y", "yes"})
+            elif t in {"done", "error"}:
+                print(f"[{t.upper()}] {ev.get('message')}")
+                done_flag.append(True)
+            elif t == "status":
