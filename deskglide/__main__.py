@@ -49,3 +49,12 @@ def main(argv: list[str] | None = None) -> int:
     if args.run or args.demo:
         from deskglide.agent import DesktopAgent
         from deskglide.config import load_settings
+        from deskglide.win32_core import enable_dpi_awareness
+
+        enable_dpi_awareness()
+        s = load_settings()
+        done_flag = []
+
+        def _ev(ev: dict) -> None:
+            t = ev.get("type")
+            if t == "step":
