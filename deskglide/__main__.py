@@ -66,3 +66,12 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"[{t.upper()}] {ev.get('message')}")
                 done_flag.append(True)
             elif t == "status":
+                print(f"[{ev.get('status')}] {ev.get('message')}")
+
+        agent = DesktopAgent(get_settings=lambda: s, on_event=_ev, overlay=None)
+        goal = args.run or "Show how DeskGlide works"
+        agent.start_task(goal, demo=args.demo and not args.run)
+        while not done_flag:
+            time.sleep(0.1)
+        return 0
+
