@@ -75,3 +75,12 @@ def main(argv: list[str] | None = None) -> int:
             time.sleep(0.1)
         return 0
 
+    # Default: launch desktop GUI (WebView2 HUD + tray + overlay + global hooks)
+    from deskglide.app import DeskGlideApp
+
+    DeskGlideApp().run()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))
