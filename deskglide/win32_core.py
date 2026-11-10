@@ -213,3 +213,46 @@ def move_mouse(x: int, y: int, *, glide: bool = True, duration: float = 0.22) ->
                             dwFlags=MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK,
                             dwExtraInfo=SYNTHETIC_TAG,
                         )
+                    ),
+                )
+                _send_inputs([inp])
+                time.sleep(sleep_s)
+    ax, ay = _abs_coords(x, y)
+    inp = INPUT(
+        type=INPUT_MOUSE,
+        u=_INPUT_UNION(
+            mi=MOUSEINPUT(
+                dx=ax,
+                dy=ay,
+                dwFlags=MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK,
+                dwExtraInfo=SYNTHETIC_TAG,
+            )
+        ),
+    )
+    _send_inputs([inp])
+
+
+def click_at(x: int, y: int, button: str = "left", clicks: int = 1, glide: bool = True) -> None:
+    move_mouse(x, y, glide=glide)
+    time.sleep(0.04)
+    if button == "right":
+        down, up = MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP
+    elif button == "middle":
+        down, up = MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP
+    else:
+        down, up = MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP
+    for i in range(max(1, clicks)):
+        _send_inputs(
+            [
+                INPUT(type=INPUT_MOUSE, u=_INPUT_UNION(mi=MOUSEINPUT(dwFlags=down, dwExtraInfo=SYNTHETIC_TAG))),
+                INPUT(type=INPUT_MOUSE, u=_INPUT_UNION(mi=MOUSEINPUT(dwFlags=up, dwExtraInfo=SYNTHETIC_TAG))),
+            ]
+        )
+        if i + 1 < clicks:
+            time.sleep(0.06)
+
+
+def drag_between(x1: int, y1: int, x2: int, y2: int, glide: bool = True) -> None:
+    move_mouse(x1, y1, glide=glide)
+    time.sleep(0.05)
+    _send_inputs(
