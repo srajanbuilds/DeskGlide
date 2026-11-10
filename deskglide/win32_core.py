@@ -256,3 +256,47 @@ def drag_between(x1: int, y1: int, x2: int, y2: int, glide: bool = True) -> None
     move_mouse(x1, y1, glide=glide)
     time.sleep(0.05)
     _send_inputs(
+        [INPUT(type=INPUT_MOUSE, u=_INPUT_UNION(mi=MOUSEINPUT(dwFlags=MOUSEEVENTF_LEFTDOWN, dwExtraInfo=SYNTHETIC_TAG)))]
+    )
+    time.sleep(0.06)
+    move_mouse(x2, y2, glide=True, duration=0.35)
+    time.sleep(0.05)
+    _send_inputs(
+        [INPUT(type=INPUT_MOUSE, u=_INPUT_UNION(mi=MOUSEINPUT(dwFlags=MOUSEEVENTF_LEFTUP, dwExtraInfo=SYNTHETIC_TAG)))]
+    )
+
+
+def scroll_at(x: int, y: int, dy: int = -3, dx: int = 0) -> None:
+    move_mouse(x, y, glide=False)
+    time.sleep(0.02)
+    events: list[INPUT] = []
+    if dy:
+        events.append(
+            INPUT(
+                type=INPUT_MOUSE,
+                u=_INPUT_UNION(
+                    mi=MOUSEINPUT(
+                        mouseData=ctypes.c_uint32(int(dy * WHEEL_DELTA)).value,
+                        dwFlags=MOUSEEVENTF_WHEEL,
+                        dwExtraInfo=SYNTHETIC_TAG,
+                    )
+                ),
+            )
+        )
+    if dx:
+        events.append(
+            INPUT(
+                type=INPUT_MOUSE,
+                u=_INPUT_UNION(
+                    mi=MOUSEINPUT(
+                        mouseData=ctypes.c_uint32(int(dx * WHEEL_DELTA)).value,
+                        dwFlags=MOUSEEVENTF_HWHEEL,
+                        dwExtraInfo=SYNTHETIC_TAG,
+                    )
+                ),
+            )
+        )
+    _send_inputs(events)
+
+
+# Virtual-key lookup table
