@@ -127,3 +127,46 @@ kernel32.OpenProcess.argtypes = [wt.DWORD, wt.BOOL, wt.DWORD]
 kernel32.OpenProcess.restype = wt.HANDLE
 kernel32.CloseHandle.argtypes = [wt.HANDLE]
 advapi32.OpenProcessToken.argtypes = [wt.HANDLE, wt.DWORD, ctypes.POINTER(wt.HANDLE)]
+advapi32.OpenProcessToken.restype = wt.BOOL
+advapi32.GetTokenInformation.argtypes = [
+    wt.HANDLE,
+    ctypes.c_int,
+    ctypes.c_void_p,
+    wt.DWORD,
+    ctypes.POINTER(wt.DWORD),
+]
+advapi32.GetTokenInformation.restype = wt.BOOL
+
+# Magic extraInfo tag so our mouse/keyboard hooks ignore synthetic events from DeskGlide itself
+SYNTHETIC_TAG = 0x44474C44  # "DGLD"
+
+
+def enable_dpi_awareness() -> None:
+    try:
+        user32.SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)
+        return
+    except Exception:
+        pass
+    try:
+        shcore.SetProcessDpiAwareness(2)
+        return
+    except Exception:
+        pass
+    try:
+        user32.SetProcessDPIAware()
+    except Exception:
+        pass
+
+
+def get_virtual_screen_rect() -> tuple[int, int, int, int]:
+    """Return (left, top, width, height) of the full virtual desktop."""
+    x = user32.GetSystemMetrics(SM_XVIRTUALSCREEN)
+    y = user32.GetSystemMetrics(SM_YVIRTUALSCREEN)
+    w = user32.GetSystemMetrics(SM_CXVIRTUALSCREEN)
+    h = user32.GetSystemMetrics(SM_CYVIRTUALSCREEN)
+    return x, y, w, h
+
+
+def get_cursor_pos() -> tuple[int, int]:
+    pt = wt.POINT()
+    user32.GetCursorPos(ctypes.byref(pt))
