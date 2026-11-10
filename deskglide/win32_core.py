@@ -170,3 +170,46 @@ def get_virtual_screen_rect() -> tuple[int, int, int, int]:
 def get_cursor_pos() -> tuple[int, int]:
     pt = wt.POINT()
     user32.GetCursorPos(ctypes.byref(pt))
+    return int(pt.x), int(pt.y)
+
+
+def _send_inputs(inputs: list[INPUT]) -> int:
+    if not inputs:
+        return 0
+    arr = (INPUT * len(inputs))(*inputs)
+    return int(user32.SendInput(len(inputs), arr, ctypes.sizeof(INPUT)))
+
+
+def _abs_coords(x: int, y: int) -> tuple[int, int]:
+    vx, vy, vw, vh = get_virtual_screen_rect()
+    vw = max(1, vw - 1)
+    vh = max(1, vh - 1)
+    ax = int(round((x - vx) * 65535 / vw))
+    ay = int(round((y - vy) * 65535 / vh))
+    return max(0, min(65535, ax)), max(0, min(65535, ay))
+
+
+def move_mouse(x: int, y: int, *, glide: bool = True, duration: float = 0.22) -> None:
+    x, y = int(x), int(y)
+    if glide and duration > 0.02:
+        sx, sy = get_cursor_pos()
+        dist = ((x - sx) ** 2 + (y - sy) ** 2) ** 0.5
+        if dist > 12:
+            steps = max(8, min(28, int(dist / 35)))
+            sleep_s = duration / steps
+            for i in range(1, steps + 1):
+                t = i / steps
+                # Smooth ease-out cubic
+                e = 1 - (1 - t) ** 3
+                cx = int(round(sx + (x - sx) * e))
+                cy = int(round(sy + (y - sy) * e))
+                ax, ay = _abs_coords(cx, cy)
+                inp = INPUT(
+                    type=INPUT_MOUSE,
+                    u=_INPUT_UNION(
+                        mi=MOUSEINPUT(
+                            dx=ax,
+                            dy=ay,
+                            dwFlags=MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK,
+                            dwExtraInfo=SYNTHETIC_TAG,
+                        )
