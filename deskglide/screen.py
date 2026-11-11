@@ -16,3 +16,21 @@ from deskglide.win32_core import (
     get_foreground_window_info,
     list_visible_windows,
 )
+
+# Restrict UI Automation queries to interactive control types for compact, useful prompts
+_INTERACTIVE_TYPES = {
+    "ButtonControl",
+    "EditControl",
+    "DocumentControl",
+    "HyperlinkControl",
+    "MenuItemControl",
+    "TabItemControl",
+    "CheckBoxControl",
+    "RadioButtonControl",
+    "ComboBoxControl",
+    "ListItemControl",
+    "TreeItemControl",
+    "SliderControl",
+    "SplitButtonControl",
+    "ToggleSwitchControl",
+    "SpinnerControl",
