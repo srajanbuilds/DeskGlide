@@ -88,3 +88,21 @@ def capture_screen(
                 if r > l and b > t:
                     mask.paste(img.crop((l, t, r, b)), (l, t))
                     matched = True
+        img = mask
+        draw = ImageDraw.Draw(img)
+        if not matched:
+            redacted_count = -1  # Signal that shared app isn't currently visible
+
+    if blocked_lower:
+        for w in windows:
+            hay = f"{w.title} {w.process_name}".lower()
+            if any(b in hay for b in blocked_lower):
+                l = max(0, w.rect[0] - mon_left)
+                t = max(0, w.rect[1] - mon_top)
+                r = min(orig_w, w.rect[2] - mon_left)
+                b = min(orig_h, w.rect[3] - mon_top)
+                if r > l and b > t:
+                    draw.rectangle([l, t, r, b], fill=(15, 15, 20))
+                    redacted_count += 1
+
+    # Fast BILINEAR resize saves ~40ms vs LANCZOS with virtually identical UI readability
