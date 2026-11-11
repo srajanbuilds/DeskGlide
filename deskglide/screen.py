@@ -70,3 +70,21 @@ def capture_screen(
     mon_left, mon_top = mon["left"], mon["top"]
     orig_w, orig_h = img.size
     draw = ImageDraw.Draw(img)
+
+    windows = list_visible_windows()
+    redacted_count = 0
+
+    if shared_lower:
+        # Single-app mode: black out everything outside matching app's windows
+        mask = Image.new("RGB", img.size, (0, 0, 0))
+        matched = False
+        for w in windows:
+            hay = f"{w.title} {w.process_name}".lower()
+            if shared_lower in hay:
+                l = max(0, w.rect[0] - mon_left)
+                t = max(0, w.rect[1] - mon_top)
+                r = min(orig_w, w.rect[2] - mon_left)
+                b = min(orig_h, w.rect[3] - mon_top)
+                if r > l and b > t:
+                    mask.paste(img.crop((l, t, r, b)), (l, t))
+                    matched = True
