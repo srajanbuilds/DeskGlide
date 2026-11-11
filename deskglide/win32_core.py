@@ -386,3 +386,46 @@ def press_key(name: str) -> bool:
 
 def press_hotkey(keys: str | list[str]) -> bool:
     if isinstance(keys, str):
+        parts = [p.strip() for p in keys.replace("-", "+").split("+") if p.strip()]
+    else:
+        parts = [str(p).strip() for p in keys if str(p).strip()]
+    vks = [_vk_from_name(p) for p in parts]
+    if not vks or any(v is None for v in vks):
+        return False
+    downs = []
+    ups = []
+    for vk in vks:
+        assert vk is not None
+        ext = KEYEVENTF_EXTENDEDKEY if vk in EXTENDED_VKS else 0
+        downs.append(INPUT(type=INPUT_KEYBOARD, u=_INPUT_UNION(ki=KEYBDINPUT(wVk=vk, dwFlags=ext, dwExtraInfo=SYNTHETIC_TAG))))
+        ups.insert(
+            0,
+            INPUT(
+                type=INPUT_KEYBOARD,
+                u=_INPUT_UNION(ki=KEYBDINPUT(wVk=vk, dwFlags=ext | KEYEVENTF_KEYUP, dwExtraInfo=SYNTHETIC_TAG)),
+            ),
+        )
+    _send_inputs(downs)
+    time.sleep(0.03)
+    _send_inputs(ups)
+    return True
+
+
+def type_text(text: str, *, replace: bool = False, press_enter: bool = False) -> None:
+    if replace:
+        press_hotkey("ctrl+a")
+        time.sleep(0.04)
+        press_key("backspace")
+        time.sleep(0.04)
+
+    # Chunk Unicode characters into UTF-16 code units for SendInput(KEYEVENTF_UNICODE)
+    encoded = text.encode("utf-16-le")
+    code_units = [int.from_bytes(encoded[i : i + 2], "little") for i in range(0, len(encoded), 2)]
+    chunk_size = 40
+    for i in range(0, len(code_units), chunk_size):
+        inputs: list[INPUT] = []
+        for u in code_units[i : i + chunk_size]:
+            if u == 0x000D:  # CR -> ignore before LF
+                continue
+            if u == 0x000A:  # LF -> real Enter key
+                inputs.append(
