@@ -472,3 +472,46 @@ class WindowInfo:
     title: str
     pid: int
     process_name: str
+    rect: tuple[int, int, int, int]  # left, top, right, bottom
+    elevated: bool
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "hwnd": self.hwnd,
+            "title": self.title,
+            "pid": self.pid,
+            "process_name": self.process_name,
+            "rect": list(self.rect),
+            "elevated": self.elevated,
+        }
+
+
+def is_pid_elevated(pid: int) -> bool:
+    if pid <= 0:
+        return False
+    hproc = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+    if not hproc:
+        # Access denied when querying a higher-integrity/system process
+        err = ctypes.get_last_error()
+        return err == 5  # ERROR_ACCESS_DENIED
+    try:
+        htok = wt.HANDLE()
+        if not advapi32.OpenProcessToken(hproc, TOKEN_QUERY, ctypes.byref(htok)):
+            return False
+        try:
+            elev = TOKEN_ELEVATION()
+            ret_len = wt.DWORD(0)
+            if advapi32.GetTokenInformation(
+                htok, TokenElevation, ctypes.byref(elev), ctypes.sizeof(elev), ctypes.byref(ret_len)
+            ):
+                return bool(elev.TokenIsElevated)
+            return False
+        finally:
+            kernel32.CloseHandle(htok)
+    finally:
+        kernel32.CloseHandle(hproc)
+
+
+def get_window_info(hwnd: int) -> WindowInfo | None:
+    if not hwnd:
+        return None
