@@ -34,3 +34,21 @@ _INTERACTIVE_TYPES = {
     "SplitButtonControl",
     "ToggleSwitchControl",
     "SpinnerControl",
+}
+
+_uia_lock = threading.Lock()
+_mss_local = threading.local()
+
+
+def _get_mss() -> mss.MSS:
+    inst = getattr(_mss_local, "sct", None)
+    if inst is None:
+        inst = mss.MSS()
+        _mss_local.sct = inst
+    return inst
+
+
+def capture_screen(
+    *,
+    blocked_apps: list[str] | None = None,
+    shared_app: str = "",
