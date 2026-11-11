@@ -558,3 +558,47 @@ def list_visible_windows() -> list[WindowInfo]:
         info = get_window_info(hwnd)
         if not info or not info.title:
             return True
+        l, t, r, b = info.rect
+        if (r - l) < 80 or (b - t) < 50:
+            return True
+        results.append(info)
+        return True
+
+    user32.EnumWindows(EnumWindowsProc(_cb), 0)
+    return results
+
+
+def focus_window(query: str | int) -> WindowInfo | None:
+    target: WindowInfo | None = None
+    windows = list_visible_windows()
+    if isinstance(query, int):
+        target = next((w for w in windows if w.hwnd == query), None)
+    else:
+        q = query.strip().lower()
+        target = next(
+            (w for w in windows if q in w.title.lower() or q in w.process_name.lower()),
+            None,
+        )
+    if not target:
+        return None
+    if user32.IsIconic(target.hwnd):
+        user32.ShowWindow(target.hwnd, SW_RESTORE)
+    else:
+        user32.ShowWindow(target.hwnd, SW_SHOW)
+    user32.SetForegroundWindow(target.hwnd)
+    time.sleep(0.12)
+    return target
+
+
+def open_target(target: str) -> str:
+    """Launch an app, URL, or Windows Settings ms-settings: URI safely."""
+    t = target.strip()
+    if t.startswith(("http://", "https://", "ms-settings:")):
+        os.startfile(t)
+        return f"Opened {t}"
+    try:
+        subprocess.Popen([t], shell=False)
+        return f"Launched {t}"
+    except Exception:
+        os.startfile(t)
+        return f"Started {t}"
