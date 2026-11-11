@@ -429,3 +429,46 @@ def type_text(text: str, *, replace: bool = False, press_enter: bool = False) ->
                 continue
             if u == 0x000A:  # LF -> real Enter key
                 inputs.append(
+                    INPUT(type=INPUT_KEYBOARD, u=_INPUT_UNION(ki=KEYBDINPUT(wVk=0x0D, dwExtraInfo=SYNTHETIC_TAG)))
+                )
+                inputs.append(
+                    INPUT(
+                        type=INPUT_KEYBOARD,
+                        u=_INPUT_UNION(ki=KEYBDINPUT(wVk=0x0D, dwFlags=KEYEVENTF_KEYUP, dwExtraInfo=SYNTHETIC_TAG)),
+                    )
+                )
+            else:
+                inputs.append(
+                    INPUT(
+                        type=INPUT_KEYBOARD,
+                        u=_INPUT_UNION(ki=KEYBDINPUT(wScan=u, dwFlags=KEYEVENTF_UNICODE, dwExtraInfo=SYNTHETIC_TAG)),
+                    )
+                )
+                inputs.append(
+                    INPUT(
+                        type=INPUT_KEYBOARD,
+                        u=_INPUT_UNION(
+                            ki=KEYBDINPUT(
+                                wScan=u, dwFlags=KEYEVENTF_UNICODE | KEYEVENTF_KEYUP, dwExtraInfo=SYNTHETIC_TAG
+                            )
+                        ),
+                    )
+                )
+        _send_inputs(inputs)
+        if i + chunk_size < len(code_units):
+            time.sleep(0.015)
+
+    if press_enter:
+        time.sleep(0.04)
+        press_key("enter")
+
+
+# --- Window enumeration & elevation checks ---
+
+
+@dataclass
+class WindowInfo:
+    hwnd: int
+    title: str
+    pid: int
+    process_name: str
