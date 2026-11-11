@@ -515,3 +515,46 @@ def is_pid_elevated(pid: int) -> bool:
 def get_window_info(hwnd: int) -> WindowInfo | None:
     if not hwnd:
         return None
+    length = user32.GetWindowTextLengthW(hwnd)
+    buf = ctypes.create_unicode_buffer(length + 1)
+    user32.GetWindowTextW(hwnd, buf, length + 1)
+    title = buf.value.strip()
+    rect = wt.RECT()
+    if not user32.GetWindowRect(hwnd, ctypes.byref(rect)):
+        return None
+    pid_dw = wt.DWORD(0)
+    user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid_dw))
+    pid = int(pid_dw.value)
+    pname = ""
+    try:
+        pname = psutil.Process(pid).name()
+    except Exception:
+        pass
+    elev = is_pid_elevated(pid)
+    return WindowInfo(
+        hwnd=int(hwnd),
+        title=title,
+        pid=pid,
+        process_name=pname,
+        rect=(rect.left, rect.top, rect.right, rect.bottom),
+        elevated=elev,
+    )
+
+
+def get_foreground_window_info() -> WindowInfo | None:
+    return get_window_info(int(user32.GetForegroundWindow() or 0))
+
+
+def list_visible_windows() -> list[WindowInfo]:
+    results: list[WindowInfo] = []
+    EnumWindowsProc = ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
+
+    def _cb(hwnd: int, _lparam: int) -> bool:
+        if not user32.IsWindowVisible(hwnd) or user32.IsIconic(hwnd):
+            return True
+        exstyle = user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
+        if exstyle & WS_EX_TOOLWINDOW:
+            return True
+        info = get_window_info(hwnd)
+        if not info or not info.title:
+            return True
