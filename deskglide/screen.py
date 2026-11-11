@@ -52,3 +52,21 @@ def capture_screen(
     *,
     blocked_apps: list[str] | None = None,
     shared_app: str = "",
+    max_width: int = 1024,
+    quality: int = 65,
+    monitor_index: int = 1,
+) -> dict[str, Any]:
+    """Capture screen as JPEG base64 with privacy blackout and optional single-app crop/mask."""
+    blocked_lower = [b.strip().lower() for b in (blocked_apps or []) if b.strip()]
+    shared_lower = shared_app.strip().lower()
+
+    sct = _get_mss()
+    monitors = sct.monitors
+    idx = monitor_index if 0 <= monitor_index < len(monitors) else 1
+    mon = monitors[idx]
+    raw = sct.grab(mon)
+    img = Image.frombytes("RGB", raw.size, raw.bgra, "raw", "BGRX")
+
+    mon_left, mon_top = mon["left"], mon["top"]
+    orig_w, orig_h = img.size
+    draw = ImageDraw.Draw(img)
