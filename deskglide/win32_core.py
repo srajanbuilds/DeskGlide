@@ -343,3 +343,46 @@ VK_MAP: dict[str, int] = {
     "minus": 0xBD,
     "period": 0xBE,
     "slash": 0xBF,
+    "tilde": 0xC0,
+    "backtick": 0xC0,
+}
+for _i in range(1, 13):
+    VK_MAP[f"f{_i}"] = 0x6F + _i
+for _c in "abcdefghijklmnopqrstuvwxyz":
+    VK_MAP[_c] = ord(_c.upper())
+for _d in "0123456789":
+    VK_MAP[_d] = ord(_d)
+
+EXTENDED_VKS = {0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2D, 0x2E, 0x5B, 0x5C, 0x5D}
+
+
+def _vk_from_name(name: str) -> int | None:
+    k = name.strip().lower()
+    if k in VK_MAP:
+        return VK_MAP[k]
+    if len(k) == 1:
+        res = user32.VkKeyScanW(ord(k))
+        if res != -1:
+            return res & 0xFF
+    return None
+
+
+def press_key(name: str) -> bool:
+    vk = _vk_from_name(name)
+    if vk is None:
+        return False
+    ext = KEYEVENTF_EXTENDEDKEY if vk in EXTENDED_VKS else 0
+    _send_inputs(
+        [
+            INPUT(type=INPUT_KEYBOARD, u=_INPUT_UNION(ki=KEYBDINPUT(wVk=vk, dwFlags=ext, dwExtraInfo=SYNTHETIC_TAG))),
+            INPUT(
+                type=INPUT_KEYBOARD,
+                u=_INPUT_UNION(ki=KEYBDINPUT(wVk=vk, dwFlags=ext | KEYEVENTF_KEYUP, dwExtraInfo=SYNTHETIC_TAG)),
+            ),
+        ]
+    )
+    return True
+
+
+def press_hotkey(keys: str | list[str]) -> bool:
+    if isinstance(keys, str):
