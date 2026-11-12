@@ -143,3 +143,21 @@ def read_ui_elements(
         return []
     try:
         import uiautomation as auto
+
+        with auto.UIAutomationInitializerInThread(debug=False):
+            if hwnd:
+                try:
+                    root = auto.ControlFromHandle(int(hwnd))
+                except Exception:
+                    root = auto.GetForegroundControl()
+            else:
+                root = auto.GetForegroundControl()
+
+            if not root:
+                return []
+
+            elements: list[dict[str, Any]] = []
+            seen: set[tuple[str, int, int]] = set()
+            stack: list[tuple[Any, int]] = [(root, 0)]
+            visited = 0
+
