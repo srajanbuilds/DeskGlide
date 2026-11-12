@@ -161,3 +161,21 @@ def read_ui_elements(
             stack: list[tuple[Any, int]] = [(root, 0)]
             visited = 0
 
+            while stack and len(elements) < max_elements and visited < 500:
+                ctrl, depth = stack.pop(0)
+                visited += 1
+                try:
+                    ctype = ctrl.ControlTypeName or ""
+                    if ctype in _INTERACTIVE_TYPES:
+                        rect = ctrl.BoundingRectangle
+                        if rect and rect.width() >= 6 and rect.height() >= 6:
+                            name = (ctrl.Name or "").strip().replace("\n", " ")[:80]
+                            auto_id = (ctrl.AutomationId or "").strip()[:50]
+                            is_pwd = False
+                            try:
+                                is_pwd = bool(ctrl.IsPassword)
+                            except Exception:
+                                pass
+                            cx = int((rect.left + rect.right) / 2)
+                            cy = int((rect.top + rect.bottom) / 2)
+                            key = (name, cx // 4, cy // 4)
