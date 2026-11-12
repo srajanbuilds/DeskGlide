@@ -125,3 +125,21 @@ def capture_screen(
         "screen_left": mon_left,
         "screen_top": mon_top,
         "screen_width": orig_w,
+        "screen_height": orig_h,
+        "scale": scale,
+        "redacted_windows": redacted_count,
+        "timestamp": time.time(),
+    }
+
+
+def read_ui_elements(
+    hwnd: int | None = None,
+    *,
+    max_elements: int = 80,
+    max_depth: int = 7,
+) -> list[dict[str, Any]]:
+    """Inspect real Windows UI Automation elements for the foreground (or given) window."""
+    if not _uia_lock.acquire(timeout=1.5):
+        return []
+    try:
+        import uiautomation as auto
