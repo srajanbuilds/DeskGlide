@@ -106,3 +106,22 @@ def capture_screen(
                     redacted_count += 1
 
     # Fast BILINEAR resize saves ~40ms vs LANCZOS with virtually identical UI readability
+    scale = 1.0
+    if max_width > 0 and orig_w > max_width:
+        scale = max_width / float(orig_w)
+        new_size = (max_width, max(1, int(round(orig_h * scale))))
+        send_img = img.resize(new_size, Image.Resampling.BILINEAR)
+    else:
+        send_img = img
+
+    buf = io.BytesIO()
+    send_img.save(buf, format="JPEG", quality=max(35, min(95, quality)))
+    b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+
+    return {
+        "b64_jpeg": b64,
+        "width": send_img.width,
+        "height": send_img.height,
+        "screen_left": mon_left,
+        "screen_top": mon_top,
+        "screen_width": orig_w,
