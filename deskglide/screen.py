@@ -179,3 +179,21 @@ def read_ui_elements(
                             cx = int((rect.left + rect.right) / 2)
                             cy = int((rect.top + rect.bottom) / 2)
                             key = (name, cx // 4, cy // 4)
+                            if key not in seen and (name or auto_id or ctype in {"EditControl", "DocumentControl"}):
+                                seen.add(key)
+                                item: dict[str, Any] = {
+                                    "id": len(elements) + 1,
+                                    "type": ctype.replace("Control", ""),
+                                    "name": name,
+                                    "rect": [int(rect.left), int(rect.top), int(rect.right), int(rect.bottom)],
+                                    "center": [cx, cy],
+                                }
+                                if auto_id:
+                                    item["automation_id"] = auto_id
+                                if is_pwd:
+                                    item["is_password"] = True
+                                elements.append(item)
+                    if depth < max_depth:
+                        for child in ctrl.GetChildren():
+                            stack.append((child, depth + 1))
+                except Exception:
