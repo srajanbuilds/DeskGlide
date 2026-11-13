@@ -215,3 +215,21 @@ def get_screen_context(
     include_screenshot: bool = True,
 ) -> dict[str, Any]:
     """Gather foreground window info, open windows, UI Automation tree, and screenshot."""
+    fg: WindowInfo | None = get_foreground_window_info()
+    windows = list_visible_windows()
+    blocked_lower = [b.strip().lower() for b in (blocked_apps or []) if b.strip()]
+    fg_blocked = False
+    if fg and blocked_lower:
+        hay = f"{fg.title} {fg.process_name}".lower()
+        fg_blocked = any(b in hay for b in blocked_lower)
+
+    elements: list[dict[str, Any]] = []
+    if fg and not fg_blocked:
+        if not shared_app or shared_app.lower() in f"{fg.title} {fg.process_name}".lower():
+            elements = read_ui_elements(fg.hwnd, max_elements=max_elements)
+
+    shot = None
+    if include_screenshot:
+        shot = capture_screen(
+            blocked_apps=blocked_apps,
+            shared_app=shared_app,
