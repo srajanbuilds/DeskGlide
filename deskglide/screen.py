@@ -197,3 +197,21 @@ def read_ui_elements(
                         for child in ctrl.GetChildren():
                             stack.append((child, depth + 1))
                 except Exception:
+                    continue
+            return elements
+    except Exception:
+        return []
+    finally:
+        _uia_lock.release()
+
+
+def get_screen_context(
+    *,
+    blocked_apps: list[str] | None = None,
+    shared_app: str = "",
+    max_width: int = 1280,
+    quality: int = 75,
+    max_elements: int = 80,
+    include_screenshot: bool = True,
+) -> dict[str, Any]:
+    """Gather foreground window info, open windows, UI Automation tree, and screenshot."""
