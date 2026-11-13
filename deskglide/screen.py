@@ -233,3 +233,22 @@ def get_screen_context(
         shot = capture_screen(
             blocked_apps=blocked_apps,
             shared_app=shared_app,
+            max_width=max_width,
+            quality=quality,
+        )
+
+    return {
+        "foreground": fg.to_dict() if fg else None,
+        "foreground_blocked": fg_blocked,
+        "windows": [w.to_dict() for w in windows[:25]],
+        "elements": elements,
+        "screenshot": shot,
+    }
+
+
+def img_xy_to_screen(x: float, y: float, shot: dict[str, Any]) -> tuple[int, int]:
+    """Convert coordinates from the resized screenshot space (or 0..1000 normalized) to screen px."""
+    scale = float(shot.get("scale", 1.0)) or 1.0
+    sx = int(round(shot["screen_left"] + x / scale))
+    sy = int(round(shot["screen_top"] + y / scale))
+    return sx, sy
