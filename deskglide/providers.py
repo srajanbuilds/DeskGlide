@@ -320,3 +320,33 @@ def call_vision_model(
     for idx, model in enumerate(models):
         if kind == "gemini":
             status, text, err = _call_gemini(client, base_url, model, api_key, prompt_text, b64_jpeg, timeout, on_retry)
+            if status < 400:
+                return _extract_json(text)
+            last_err = f"Gemini API error ({status}) on {model}: {err}"
+            if status in {404, 429, 503} and idx + 1 < len(models):
+                if on_retry:
+                    on_retry(f"Switching from {model} to {models[idx + 1]}...")
+                continue
+            raise RuntimeError(last_err)
+
+        if kind == "anthropic":
+            url = f"{base_url}/messages"
+            content: list[dict[str, Any]] = []
+            if b64_jpeg:
+                content.append(
+                    {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": b64_jpeg}}
+                )
+            content.append({"type": "text", "text": prompt_text})
+            payload = {
+                "model": model,
+                "max_tokens": 400,
+                "temperature": 0.1,
+                "system": SYSTEM_PROMPT,
+                "messages": [{"role": "user", "content": content}],
+            }
+            headers = {"x-api-key": api_key, "anthropic-version": "2023-06-01", "Content-Type": "application/json"}
+            resp = _post_with_retry(client, url, headers=headers, json_payload=payload, timeout=timeout, on_retry=on_retry)
+            if resp.status_code < 400:
+                data = _safe_json(resp, "Anthropic")
+                blocks = data.get("content") if isinstance(data.get("content"), list) else []
+                return _extract_json("".join(str(b.get("text") or "") for b in blocks if isinstance(b, dict) and b.get("type") == "text"))
