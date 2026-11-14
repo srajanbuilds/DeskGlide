@@ -42,3 +42,47 @@ class DesktopAgent:
     """Thread-safe autonomous Windows agent with safety guardrails and live UI events."""
 
     def __init__(
+        self,
+        *,
+        get_settings: Callable[[], Settings],
+        on_event: Callable[[dict[str, Any]], None],
+        overlay: ScreenOverlay | None = None,
+    ) -> None:
+        self.get_settings = get_settings
+        self.on_event = on_event
+        self.overlay = overlay
+
+        self._worker: threading.Thread | None = None
+        self._stop_event = threading.Event()
+        self._pause_event = threading.Event()
+        self._confirm_event = threading.Event()
+        self._confirm_result = False
+        self._steering: list[str] = []
+        self._lock = threading.Lock()
+
+        self.running = False
+        self.paused = False
+
+    def start_task(self, goal: str, *, demo: bool = False) -> bool:
+        goal = (goal or "").strip()
+        if not goal:
+            return False
+        with self._lock:
+            if self.running:
+                # Mid-task steering: steer the current run instead of starting a second one
+                self._steering.append(goal)
+                self.on_event({"type": "step", "step": {"kind": "steer", "summary": f"Steering: {goal}"}})
+                return True
+            self.running = True
+            self.paused = False
+            self._stop_event.clear()
+            self._pause_event.clear()
+            self._steering = []
+
+        target = self._run_demo if demo else self._run_task
+        self._worker = threading.Thread(target=target, args=(goal,), name="DeskGlideAgent", daemon=True)
+        self._worker.start()
+        return True
+
+    def stop(self, reason: str = "Stopped by user") -> None:
+        self._stop_event.set()
