@@ -291,3 +291,32 @@ def _call_gemini(
     if isinstance(cands, list) and cands and isinstance(cands[0], dict):
         parts_list = (cands[0].get("content") or {}).get("parts")
         if isinstance(parts_list, list) and parts_list and isinstance(parts_list[0], dict):
+            text = str(parts_list[0].get("text") or "")
+    return resp.status_code, text, ""
+
+
+def call_vision_model(
+    settings: Settings,
+    *,
+    prompt_text: str,
+    b64_jpeg: str | None = None,
+    timeout: float = 35.0,
+    on_retry: Callable[[str], None] | None = None,
+) -> dict[str, Any]:
+    """Send prompt + optional screenshot with pooling, retry/backoff, and automatic model fallback."""
+    kind, base_url, _primary = get_effective_endpoint(settings)
+    api_key = get_api_key(settings.provider)
+    preset = PROVIDER_PRESETS.get(settings.provider, {})
+    if preset.get("needs_key", False) and not api_key:
+        raise RuntimeError(
+            f"No API key configured for {preset.get('label', settings.provider)}. "
+            "Open Settings → AI Provider and paste a key (or switch to Ollama / Demo mode)."
+        )
+
+    client = get_http_client(timeout=timeout)
+    models = _model_candidates(settings)
+    last_err = ""
+
+    for idx, model in enumerate(models):
+        if kind == "gemini":
+            status, text, err = _call_gemini(client, base_url, model, api_key, prompt_text, b64_jpeg, timeout, on_retry)
