@@ -262,3 +262,32 @@ def _call_gemini(
     timeout: float,
     on_retry: Callable[[str], None] | None,
 ) -> tuple[int, str, str]:
+    url = f"{base_url}/models/{model}:generateContent"
+    parts: list[dict[str, Any]] = [{"text": prompt_text}]
+    if b64_jpeg:
+        parts.append({"inline_data": {"mime_type": "image/jpeg", "data": b64_jpeg}})
+    payload: dict[str, Any] = {
+        "system_instruction": {"parts": [{"text": SYSTEM_PROMPT}]},
+        "contents": [{"role": "user", "parts": parts}],
+        "generationConfig": {
+            "temperature": 0.1,
+            "maxOutputTokens": 400,
+            "responseMimeType": "application/json",
+            # Turn off thinking tokens for instant UI actions when supported
+            "thinkingConfig": {"thinkingBudget": 0},
+        },
+    }
+    headers = {"x-goog-api-key": api_key, "Content-Type": "application/json"}
+    resp = _post_with_retry(client, url, headers=headers, json_payload=payload, timeout=timeout, on_retry=on_retry)
+    # Retry once cleanly without thinkingConfig if this model rejects that field
+    if resp.status_code == 400 and "thinking" in resp.text.lower():
+        payload["generationConfig"].pop("thinkingConfig", None)
+        resp = _post_with_retry(client, url, headers=headers, json_payload=payload, timeout=timeout, on_retry=on_retry)
+    if resp.status_code >= 400:
+        return resp.status_code, "", resp.text[:300]
+    data = _safe_json(resp, "Gemini")
+    cands = data.get("candidates")
+    text = ""
+    if isinstance(cands, list) and cands and isinstance(cands[0], dict):
+        parts_list = (cands[0].get("content") or {}).get("parts")
+        if isinstance(parts_list, list) and parts_list and isinstance(parts_list[0], dict):
