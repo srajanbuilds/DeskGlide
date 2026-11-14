@@ -86,3 +86,47 @@ class DesktopAgent:
 
     def stop(self, reason: str = "Stopped by user") -> None:
         self._stop_event.set()
+        self._pause_event.clear()
+        self._confirm_result = False
+        self._confirm_event.set()
+        self.paused = False
+        if self.overlay:
+            self.overlay.clear()
+        self.on_event({"type": "status", "status": "stopping", "message": reason})
+
+    def pause(self, reason: str = "Paused (mouse moved)") -> None:
+        if self.running and not self.paused:
+            self.paused = True
+            self._pause_event.set()
+            self.on_event({"type": "status", "status": "paused", "message": reason})
+
+    def resume(self) -> None:
+        if self.running and self.paused:
+            self.paused = False
+            self._pause_event.clear()
+            self.on_event({"type": "status", "status": "running", "message": "Resumed"})
+
+    def respond_confirm(self, approved: bool) -> None:
+        self._confirm_result = bool(approved)
+        self._confirm_event.set()
+
+    def steer(self, text: str) -> None:
+        t = (text or "").strip()
+        if t and self.running:
+            with self._lock:
+                self._steering.append(t)
+            self.on_event({"type": "step", "step": {"kind": "steer", "summary": f"Updated goal: {t}"}})
+
+    def _wait_if_paused(self) -> bool:
+        while self._pause_event.is_set() and not self._stop_event.is_set():
+            time.sleep(0.1)
+        return not self._stop_event.is_set()
+
+    def _ask_confirm(self, reason: str, action: dict[str, Any]) -> bool:
+        self._confirm_event.clear()
+        self._confirm_result = False
+        self.on_event({"type": "confirm", "reason": reason, "action": action})
+        while not self._confirm_event.wait(timeout=0.15):
+            if self._stop_event.is_set():
+                return False
+        return self._confirm_result
