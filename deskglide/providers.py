@@ -115,3 +115,32 @@ def _safe_json(resp: httpx.Response, provider_label: str) -> dict[str, Any]:
         data = resp.json()
     except Exception as exc:
         snippet = (resp.text or "")[:160].replace("\n", " ")
+        raise RuntimeError(f"{provider_label} returned non-JSON response ({resp.status_code}): {snippet}") from exc
+    if not isinstance(data, dict):
+        raise RuntimeError(f"{provider_label} returned unexpected JSON type: {type(data).__name__}")
+    return data
+
+
+def build_user_prompt(
+    *,
+    goal: str,
+    mode: str,
+    language: str,
+    context: dict[str, Any],
+    history: list[dict[str, Any]],
+    memory: list[str],
+    steering: list[str],
+) -> str:
+    shot = context.get("screenshot") or {}
+    fg = context.get("foreground") or {}
+    elements = context.get("elements") or []
+    windows = context.get("windows") or []
+
+    compact_elems = []
+    for e in elements[:60]:
+        entry = f"[{e['id']}] {e['type']}"
+        if e.get("name"):
+            entry += f' "{e["name"]}"'
+        if e.get("is_password"):
+            entry += " (PASSWORD-BLOCKED)"
+        entry += f" @({e['center'][0]},{e['center'][1]})"
