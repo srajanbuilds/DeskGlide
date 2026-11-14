@@ -232,3 +232,33 @@ def _post_with_retry(
                     wait_s = min(20.0, max(0.8, float(retry_after)))
                 except Exception:
                     wait_s = min(12.0, 1.5 * (2 ** attempt))
+                if on_retry:
+                    reason = "Rate limited (429)" if resp.status_code == 429 else f"Server busy ({resp.status_code})"
+                    on_retry(f"{reason} — retrying in {wait_s:.1f}s...")
+                time.sleep(wait_s)
+                continue
+            return resp
+        except (httpx.TimeoutException, httpx.TransportError) as exc:
+            last_exc = exc
+            if attempt < max_retries:
+                wait_s = min(8.0, 1.0 * (2 ** attempt))
+                if on_retry:
+                    on_retry(f"Network hiccup — retrying in {wait_s:.1f}s...")
+                time.sleep(wait_s)
+                continue
+            raise
+    if last_exc:
+        raise last_exc
+    raise RuntimeError("Request failed after retries.")
+
+
+def _call_gemini(
+    client: httpx.Client,
+    base_url: str,
+    model: str,
+    api_key: str,
+    prompt_text: str,
+    b64_jpeg: str | None,
+    timeout: float,
+    on_retry: Callable[[str], None] | None,
+) -> tuple[int, str, str]:
