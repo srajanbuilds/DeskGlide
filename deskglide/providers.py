@@ -203,3 +203,32 @@ def get_effective_endpoint(settings: Settings) -> tuple[str, str, str]:
 def _model_candidates(settings: Settings) -> list[str]:
     """Build ordered fallback list starting with the user's selected model."""
     preset = PROVIDER_PRESETS.get(settings.provider, {})
+    primary = settings.model.strip() or preset.get("default_model", "")
+    candidates = [primary] if primary else []
+    for m in preset.get("models", []):
+        if m and m not in candidates:
+            candidates.append(m)
+    return candidates
+
+
+def _post_with_retry(
+    client: httpx.Client,
+    url: str,
+    *,
+    headers: dict[str, str],
+    json_payload: dict[str, Any],
+    timeout: float,
+    max_retries: int = 3,
+    on_retry: Callable[[str], None] | None = None,
+) -> httpx.Response:
+    """POST with automatic exponential backoff + Retry-After support on 429/5xx/timeouts."""
+    last_exc: Exception | None = None
+    for attempt in range(max_retries + 1):
+        try:
+            resp = client.post(url, headers=headers, json=json_payload, timeout=timeout)
+            if resp.status_code in {429, 500, 502, 503, 504} and attempt < max_retries:
+                retry_after = resp.headers.get("retry-after", "")
+                try:
+                    wait_s = min(20.0, max(0.8, float(retry_after)))
+                except Exception:
+                    wait_s = min(12.0, 1.5 * (2 ** attempt))
