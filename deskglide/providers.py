@@ -350,3 +350,32 @@ def call_vision_model(
                 data = _safe_json(resp, "Anthropic")
                 blocks = data.get("content") if isinstance(data.get("content"), list) else []
                 return _extract_json("".join(str(b.get("text") or "") for b in blocks if isinstance(b, dict) and b.get("type") == "text"))
+            last_err = f"Anthropic API error ({resp.status_code}) on {model}: {resp.text[:300]}"
+            if resp.status_code in {404, 429, 503} and idx + 1 < len(models):
+                if on_retry:
+                    on_retry(f"Switching from {model} to {models[idx + 1]}...")
+                continue
+            raise RuntimeError(last_err)
+
+        # OpenAI-compatible (OpenAI, Grok, OpenRouter, Groq, Mistral, DeepSeek, Ollama, LM Studio, custom)
+        url = f"{base_url}/chat/completions"
+        user_content: list[dict[str, Any]] = [{"type": "text", "text": prompt_text}]
+        if b64_jpeg:
+            user_content.append(
+                {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64_jpeg}", "detail": "low"}}
+            )
+        payload = {
+            "model": model,
+            "temperature": 0.1,
+            "max_tokens": 400,
+            "messages": [
+                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "user", "content": user_content},
+            ],
+        }
+        headers = {"Content-Type": "application/json"}
+        if api_key:
+            headers["Authorization"] = f"Bearer {api_key}"
+        resp = _post_with_retry(client, url, headers=headers, json_payload=payload, timeout=timeout, on_retry=on_retry)
+        if resp.status_code < 400:
+            data = _safe_json(resp, base_url)
