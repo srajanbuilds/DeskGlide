@@ -174,3 +174,32 @@ def build_user_prompt(
         f"SCREENSHOT SIZE: {shot.get('width', '?')}x{shot.get('height', '?')} "
         f"(origin {shot.get('screen_left', 0)},{shot.get('screen_top', 0)}, "
         f"scale {shot.get('scale', 1.0):.3f})"
+    )
+    parts.append(
+        f"FOREGROUND: {fg.get('title', 'None')} ({fg.get('process_name', '')})"
+        + (" [ADMIN/ELEVATED]" if fg.get("elevated") else "")
+        + (" [BLOCKED-BY-PRIVACY]" if context.get("foreground_blocked") else "")
+    )
+    if win_lines:
+        parts.append("WINDOWS:\n" + "\n".join(win_lines))
+    if compact_elems:
+        parts.append("UI ELEMENTS (screen coords):\n" + "\n".join(compact_elems))
+    else:
+        parts.append("UI ELEMENTS: (none exposed — use screenshot coordinates)")
+    if hist_lines:
+        parts.append("RECENT STEPS:\n" + "\n".join(hist_lines))
+    parts.append("Return ONE JSON action object now.")
+    return "\n\n".join(parts)
+
+
+def get_effective_endpoint(settings: Settings) -> tuple[str, str, str]:
+    preset = PROVIDER_PRESETS.get(settings.provider, PROVIDER_PRESETS["gemini"])
+    kind = preset["kind"]
+    base_url = (settings.custom_base_url.strip() or preset["base_url"]).rstrip("/")
+    model = settings.model.strip() or preset["default_model"]
+    return kind, base_url, model
+
+
+def _model_candidates(settings: Settings) -> list[str]:
+    """Build ordered fallback list starting with the user's selected model."""
+    preset = PROVIDER_PRESETS.get(settings.provider, {})
