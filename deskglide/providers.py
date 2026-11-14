@@ -379,3 +379,33 @@ def call_vision_model(
         resp = _post_with_retry(client, url, headers=headers, json_payload=payload, timeout=timeout, on_retry=on_retry)
         if resp.status_code < 400:
             data = _safe_json(resp, base_url)
+            choices = data.get("choices")
+            text = ""
+            if isinstance(choices, list) and choices and isinstance(choices[0], dict):
+                text = str(((choices[0].get("message") or {}).get("content")) or "")
+            return _extract_json(text)
+        last_err = f"API error ({resp.status_code}) on {model} from {base_url}: {resp.text[:300]}"
+        if resp.status_code in {404, 429, 503} and idx + 1 < len(models):
+            if on_retry:
+                on_retry(f"Switching from {model} to {models[idx + 1]}...")
+            continue
+        raise RuntimeError(last_err)
+
+    raise RuntimeError(last_err or "No models available.")
+
+
+def test_provider_connection(settings: Settings) -> dict[str, Any]:
+    """Quick live latency & auth test for the currently configured AI provider."""
+    t0 = time.perf_counter()
+    try:
+        res = call_vision_model(
+            settings,
+            prompt_text='Respond with exactly: {"action":"done","message":"pong"}',
+            b64_jpeg=None,
+            timeout=15.0,
+        )
+        ms = int((time.perf_counter() - t0) * 1000)
+        return {"ok": True, "latency_ms": ms, "model": settings.model, "reply": str(res.get("message", "ok"))}
+    except Exception as exc:
+        ms = int((time.perf_counter() - t0) * 1000)
+        return {"ok": False, "latency_ms": ms, "error": str(exc)}
