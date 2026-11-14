@@ -144,3 +144,33 @@ def build_user_prompt(
         if e.get("is_password"):
             entry += " (PASSWORD-BLOCKED)"
         entry += f" @({e['center'][0]},{e['center'][1]})"
+        compact_elems.append(entry)
+
+    win_lines = [f"- {w['title']} ({w['process_name']}){' [ADMIN]' if w.get('elevated') else ''}" for w in windows[:12]]
+    hist_lines = [f"{i+1}. {h.get('summary','')}" for i, h in enumerate(history[-6:])]
+
+    mode_note = {
+        "act": "Execute the next concrete action to achieve the goal.",
+        "preview": "PREVIEW MODE: Do NOT click/type destructive steps; use `annotate` to point out what to click, then `done`.",
+        "teach": "TEACH MODE: Use `annotate` with clear `label` explaining each step to the user.",
+    }.get(mode, "Execute the next concrete action.")
+
+    lang_note = (
+        "Reply in the same language the user used (English, Hindi, or Hinglish)."
+        if language == "auto"
+        else f"Reply in language code '{language}'."
+    )
+
+    parts = [
+        f"GOAL: {goal}",
+        f"MODE: {mode_note}",
+        f"LANGUAGE: {lang_note}",
+    ]
+    if steering:
+        parts.append("USER STEERING UPDATES (prioritize newest):\n" + "\n".join(f"- {s}" for s in steering))
+    if memory:
+        parts.append("USER MEMORY:\n" + "\n".join(f"- {m}" for m in memory[-10:]))
+    parts.append(
+        f"SCREENSHOT SIZE: {shot.get('width', '?')}x{shot.get('height', '?')} "
+        f"(origin {shot.get('screen_left', 0)},{shot.get('screen_top', 0)}, "
+        f"scale {shot.get('scale', 1.0):.3f})"
