@@ -56,3 +56,33 @@ Reply with EXACTLY ONE valid JSON object (no prose outside JSON) matching one of
 Rules:
 - Match the user's language (English, Hindi, or Hinglish) in `message` and `reason`.
 - NEVER type passwords, OTPs, or payment card numbers.
+- NEVER solve CAPTCHAs — use `ask_user` instead.
+- Prefer `element_id` over raw coordinates whenever possible.
+- Never repeat an identical action that just failed or had no effect; try another approach.
+- Keep `reason` short and concrete (under 10 words).
+"""
+
+# Shared keep-alive HTTP client avoids a fresh TLS handshake on every single step (~150-400ms saved/step)
+_client_lock = threading.Lock()
+_shared_client: httpx.Client | None = None
+_custom_client_override: httpx.Client | None = None  # For tests using MockTransport
+
+
+def get_http_client(timeout: float = 45.0) -> httpx.Client:
+    if _custom_client_override is not None:
+        return _custom_client_override
+    global _shared_client
+    with _client_lock:
+        if _shared_client is None or _shared_client.is_closed:
+            _shared_client = httpx.Client(
+                timeout=httpx.Timeout(timeout, connect=10.0),
+                limits=httpx.Limits(max_keepalive_connections=8, max_connections=16, keepalive_expiry=120.0),
+            )
+        return _shared_client
+
+
+def _extract_json(text: str) -> dict[str, Any]:
+    raw = (text or "").strip()
+    if raw.startswith("```"):
+        raw = re.sub(r"^```(?:json)?\s*", "", raw, flags=re.IGNORECASE)
+        raw = re.sub(r"\s*```[\s\S]*$", "", raw).strip()
