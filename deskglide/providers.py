@@ -86,3 +86,32 @@ def _extract_json(text: str) -> dict[str, Any]:
     if raw.startswith("```"):
         raw = re.sub(r"^```(?:json)?\s*", "", raw, flags=re.IGNORECASE)
         raw = re.sub(r"\s*```[\s\S]*$", "", raw).strip()
+    elif "```" in raw:
+        m = re.search(r"```(?:json)?\s*([\s\S]*?)\s*```", raw, flags=re.IGNORECASE)
+        if m:
+            raw = m.group(1).strip()
+    try:
+        obj = json.loads(raw)
+        if isinstance(obj, dict):
+            return obj
+        # Reject top-level JSON arrays / scalars cleanly instead of grabbing an inner object
+        return {"action": "ask_user", "message": "Model returned unexpected non-object JSON.", "reason": "Parse fallback"}
+    except Exception:
+        pass
+    start = raw.find("{")
+    end = raw.rfind("}")
+    if start != -1 and end > start:
+        try:
+            obj = json.loads(raw[start : end + 1])
+            if isinstance(obj, dict):
+                return obj
+        except Exception:
+            pass
+    return {"action": "ask_user", "message": raw[:300] or "Model did not return a valid action.", "reason": "Parse fallback"}
+
+
+def _safe_json(resp: httpx.Response, provider_label: str) -> dict[str, Any]:
+    try:
+        data = resp.json()
+    except Exception as exc:
+        snippet = (resp.text or "")[:160].replace("\n", " ")
