@@ -351,3 +351,47 @@ class DesktopAgent:
                 self.paused = False
 
     def _run_chess_loop(self, goal: str, settings: Settings, history: list[dict[str, Any]]) -> None:
+        self.on_event({"type": "step", "step": {"kind": "chess", "summary": "Scanning screen for chess board..."}})
+        state = read_game_state(settings)
+        if not state:
+            msg = "No chess board detected on screen. Open a game on chess.com, lichess.org, or another chess site."
+            self.on_event({"type": "done", "status": "warn", "message": msg})
+            history.append({"summary": msg})
+            return
+
+        bbox = state["bbox"]
+        orientation = state["orientation"]
+        board = state["board"]
+        our_color = state["our_color"]
+        self_play = is_self_play_command(goal)
+        played_count = 0
+
+        if self.overlay and settings.show_overlay:
+            self.overlay.show_box(bbox[0], bbox[1], bbox[2] - bbox[0], bbox[3] - bbox[1], f"Chess ({orientation})", duration=2.0)
+
+        while not self._stop_event.is_set():
+            if not self._wait_if_paused():
+                break
+
+            if board.is_game_over():
+                res = board.result()
+                msg = f"Game over! Result: {res} ({played_count} moves played)."
+                self.on_event({"type": "done", "status": "ok", "message": msg})
+                history.append({"summary": msg})
+                if settings.tts_enabled:
+                    speak_async(msg)
+                return
+
+            # If it's not our turn in self-play, wait for the opponent's move
+            if self_play and board.turn != our_color:
+                self.on_event({"type": "status", "status": "running", "message": "Waiting for opponent's move..."})
+                before_hash = board_region_hash(
+                    bbox,
+                    capture_screen(
+                        blocked_apps=settings.blocked_apps,
+                        shared_app=settings.shared_app,
+                        max_width=settings.screenshot_max_width,
+                        quality=settings.screenshot_quality,
+                    ),
+                )
+                changed = False
