@@ -174,3 +174,47 @@ class DesktopAgent:
         t0 = time.time()
         history: list[dict[str, Any]] = []
         recent_sigs: list[str] = []
+        final_ok = False
+        final_msg = ""
+
+        self.on_event({"type": "status", "status": "running", "message": f"Working on: {goal}"})
+        try:
+            # Smart Calculator fast-path: compute + type expression directly instead of clicking digits one by one
+            math_hit = try_parse_math(goal)
+            if math_hit and settings.mode == "act":
+                calc_expr, calc_res = math_hit
+                self.on_event({"type": "step", "step": {"kind": "math", "summary": f"Computed {calc_expr} = {calc_res}"}})
+                open_target("calc.exe")
+                time.sleep(1.0)
+                focus_window("Calculator")
+                time.sleep(0.25)
+                type_text(calc_expr, press_enter=True)
+                history.append({"summary": f"Opened Calculator, typed {calc_expr}="})
+                final_ok = True
+                final_msg = f"{calc_expr} = {calc_res} (typed into Calculator)"
+                self.on_event({"type": "done", "status": "ok", "message": final_msg})
+                if settings.tts_enabled:
+                    speak_async(f"The answer is {calc_res}")
+                return
+
+            # Smart Chess mode: legal-move tracking, built-in engine (+ optional Stockfish), and self-play loop
+            if is_chess_command(goal) and settings.mode == "act":
+                self._run_chess_loop(goal, settings, history)
+                final_ok = True
+                final_msg = history[-1]["summary"] if history else "Chess session ended."
+                return
+
+            memory = load_memory()
+            for step_idx in range(1, max(1, settings.max_steps) + 1):
+                if not self._wait_if_paused():
+                    final_msg = "Stopped."
+                    break
+
+                step_t0 = time.time()
+                context = get_screen_context(
+                    blocked_apps=settings.blocked_apps,
+                    shared_app=settings.shared_app,
+                    max_width=settings.screenshot_max_width,
+                    quality=settings.screenshot_quality,
+                    max_elements=80,
+                )
