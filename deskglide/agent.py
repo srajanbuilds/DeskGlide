@@ -483,3 +483,47 @@ class DesktopAgent:
                     msg = f"Move {san} did not register on board. Stopping instead of repeating."
                     self.on_event({"type": "done", "status": "warn", "message": msg})
                     history.append({"summary": msg})
+                    return
+
+            board.push(move)
+            played_count += 1
+            step_msg = f"Played {san} ({move.uci()})"
+            history.append({"index": played_count, "kind": "chess", "summary": step_msg, "ms": 700})
+            self.on_event({"type": "step", "step": {"kind": "chess", "summary": step_msg}})
+
+            if not self_play:
+                self.on_event({"type": "done", "status": "ok", "message": step_msg})
+                if settings.tts_enabled:
+                    speak_async(f"Played {san}")
+                return
+
+        msg = f"Chess self-play stopped after {played_count} moves."
+        self.on_event({"type": "done", "status": "cancelled", "message": msg})
+        history.append({"summary": msg})
+
+    def _execute_action(
+        self,
+        kind: str,
+        action: dict[str, Any],
+        target_elem: dict[str, Any] | None,
+        shot: dict[str, Any] | None,
+        settings: Settings,
+    ) -> str:
+        def _f(key: str, default: float = 0.0) -> float:
+            try:
+                return float(action.get(key, default))
+            except (TypeError, ValueError):
+                return default
+
+        def _i(key: str, default: int = 0) -> int:
+            try:
+                return int(float(action.get(key, default)))
+            except (TypeError, ValueError):
+                return default
+
+        if kind == "click":
+            if target_elem:
+                sx, sy = target_elem["center"]
+                label = target_elem.get("name") or target_elem.get("type") or "element"
+            elif shot is not None:
+                sx, sy = img_xy_to_screen(_f("x", 0), _f("y", 0), shot)
