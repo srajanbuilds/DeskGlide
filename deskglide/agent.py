@@ -262,3 +262,48 @@ class DesktopAgent:
                     break
 
                 if kind == "ask_user":
+                    final_msg = str(action.get("message", "I need your input to continue."))
+                    self.on_event({"type": "done", "status": "ask", "message": final_msg})
+                    if settings.tts_enabled:
+                        speak_async(final_msg)
+                    break
+
+                # Resolve target UI element + pre-click verification (defensively coerce element_id)
+                target_elem = None
+                if kind == "click" and action.get("element_id") is not None:
+                    try:
+                        eid = int(action["element_id"])
+                    except (TypeError, ValueError):
+                        eid = None
+                    if eid is not None:
+                        expected_name = str(action.get("element_name", "") or "")
+                        fresh_fg = get_foreground_window_info()
+                        fresh_elems = read_ui_elements(fresh_fg.hwnd if fresh_fg else None, max_elements=80) or elements
+                        target_elem = verify_target_element(eid, expected_name, fresh_elems)
+                        if not target_elem:
+                            target_elem = next((e for e in elements if e.get("id") == eid), None)
+
+                # Safety guardrails check
+                decision = evaluate_action(
+                    action,
+                    target_element=target_elem,
+                    foreground_title=str(fg.get("title", "")),
+                    foreground_elevated=bool(fg.get("elevated", False)),
+                    confirm_risky=settings.confirm_risky,
+                )
+                if not decision.allowed:
+                    final_msg = decision.blocked_reason
+                    self.on_event({"type": "done", "status": "blocked", "message": final_msg})
+                    if settings.tts_enabled:
+                        speak_async(final_msg)
+                    break
+                if decision.requires_confirm:
+                    if not self._ask_confirm(decision.risk_reason, action):
+                        final_msg = "Action declined by user."
+                        self.on_event({"type": "done", "status": "cancelled", "message": final_msg})
+                        break
+
+                if not self._wait_if_paused():
+                    final_msg = "Stopped."
+                    break
+
