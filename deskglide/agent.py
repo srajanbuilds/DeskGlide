@@ -218,3 +218,47 @@ class DesktopAgent:
                     quality=settings.screenshot_quality,
                     max_elements=80,
                 )
+                shot = context["screenshot"]
+                fg = context["foreground"] or {}
+                elements = context["elements"]
+
+                with self._lock:
+                    steering_copy = list(self._steering)
+
+                prompt = build_user_prompt(
+                    goal=goal,
+                    mode=settings.mode,
+                    language=settings.language,
+                    context=context,
+                    history=history,
+                    memory=memory,
+                    steering=steering_copy,
+                )
+
+                action = call_vision_model(
+                    settings,
+                    prompt_text=prompt,
+                    b64_jpeg=shot["b64_jpeg"] if shot else None,
+                    on_retry=lambda msg: self.on_event({"type": "status", "status": "running", "message": msg}),
+                )
+
+                kind = str(action.get("action", "")).lower().strip()
+                reason = str(action.get("reason", "") or "").strip()
+
+                # Duplicate-action loop breaker
+                sig = f"{kind}:{action.get('element_id')}:{action.get('x')}:{action.get('y')}:{action.get('text')}:{action.get('keys')}:{action.get('target')}"
+                if len(recent_sigs) >= 2 and recent_sigs[-1] == sig and recent_sigs[-2] == sig:
+                    final_msg = f"Stopped repeating the same action ({kind}) with no progress."
+                    self.on_event({"type": "done", "status": "warn", "message": final_msg})
+                    break
+                recent_sigs.append(sig)
+
+                if kind == "done":
+                    final_ok = True
+                    final_msg = str(action.get("message", "Done."))
+                    self.on_event({"type": "done", "status": "ok", "message": final_msg})
+                    if settings.tts_enabled:
+                        speak_async(final_msg)
+                    break
+
+                if kind == "ask_user":
