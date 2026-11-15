@@ -395,3 +395,47 @@ class DesktopAgent:
                     ),
                 )
                 changed = False
+                for _ in range(90):  # up to ~90s wait per opponent move
+                    if self._stop_event.is_set() or not self._wait_if_paused():
+                        return
+                    time.sleep(1.0)
+                    fresh_shot = capture_screen(
+                        blocked_apps=settings.blocked_apps,
+                        shared_app=settings.shared_app,
+                        max_width=settings.screenshot_max_width,
+                        quality=settings.screenshot_quality,
+                    )
+                    if board_region_hash(bbox, fresh_shot) != before_hash:
+                        changed = True
+                        # Fast path: try UIA move list first (avoids a slow vision API call!)
+                        try:
+                            uia_tokens = extract_san_tokens_from_uia(read_ui_elements(max_elements=120, max_depth=8))
+                            if uia_tokens:
+                                uia_board, played = reconstruct_board_from_moves(uia_tokens)
+                                if played > len(board.move_stack):
+                                    board = uia_board
+                                    break
+                        except Exception:
+                            pass
+                        updated = read_game_state(settings, shot=fresh_shot)
+                        if updated:
+                            board = updated["board"]
+                            bbox = updated["bbox"]
+                            orientation = updated["orientation"]
+                        break
+                if not changed:
+                    msg = "Timed out waiting for opponent's move."
+                    self.on_event({"type": "done", "status": "warn", "message": msg})
+                    history.append({"summary": msg})
+                    return
+                continue
+
+            # Pick move: honor explicit spoken move ("knight to f3", "castle") or run engine
+            move = parse_named_move(goal, board) if played_count == 0 and not self_play else None
+            if move is None:
+                move = pick_best_move(board, time_limit=0.7, depth=3)
+
+            if move not in board.legal_moves:
+                msg = f"Skipped illegal move candidate: {move}"
+                self.on_event({"type": "done", "status": "warn", "message": msg})
+                history.append({"summary": msg})
