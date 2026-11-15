@@ -130,3 +130,47 @@ class DesktopAgent:
             if self._stop_event.is_set():
                 return False
         return self._confirm_result
+
+    def _run_demo(self, goal: str) -> None:
+        t0 = time.time()
+        steps = []
+        self.on_event({"type": "status", "status": "running", "message": "Running offline demo..."})
+        try:
+            demo_plan = [
+                ("annotate", {"x": 420, "y": 240, "w": 240, "h": 54, "label": "1. Reading UI elements"}),
+                ("glide", {"x": 540, "y": 267, "summary": "Glided pointer to demo target"}),
+                ("annotate", {"x": 520, "y": 360, "w": 260, "h": 58, "label": "2. Ready for your API key or Ollama"}),
+            ]
+            for kind, info in demo_plan:
+                if not self._wait_if_paused():
+                    break
+                if kind == "annotate":
+                    if self.overlay:
+                        self.overlay.show_box(info["x"], info["y"], info["w"], info["h"], info["label"], duration=1.8)
+                    summary = info["label"]
+                elif kind == "glide":
+                    if self.overlay:
+                        self.overlay.show_pointer_pulse(info["x"], info["y"], "Demo click (dry run)", duration=1.4)
+                    summary = info["summary"]
+                else:
+                    summary = str(info)
+                step = {"kind": kind, "summary": summary, "ms": 600}
+                steps.append(step)
+                self.on_event({"type": "step", "step": step})
+                time.sleep(1.3)
+
+            msg = f"Demo finished for '{goal}'. Add a free Gemini key or select Ollama in Settings to run real tasks!"
+            self.on_event({"type": "done", "status": "ok", "message": msg})
+            save_run({"goal": goal, "mode": "demo", "provider": "demo", "ok": True, "duration_s": round(time.time() - t0, 2), "steps": steps, "message": msg})
+        finally:
+            if self.overlay:
+                self.overlay.clear()
+            with self._lock:
+                self.running = False
+                self.paused = False
+
+    def _run_task(self, goal: str) -> None:
+        settings = self.get_settings()
+        t0 = time.time()
+        history: list[dict[str, Any]] = []
+        recent_sigs: list[str] = []
