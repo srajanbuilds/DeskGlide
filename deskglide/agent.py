@@ -527,3 +527,47 @@ class DesktopAgent:
                 label = target_elem.get("name") or target_elem.get("type") or "element"
             elif shot is not None:
                 sx, sy = img_xy_to_screen(_f("x", 0), _f("y", 0), shot)
+                label = str(action.get("reason") or f"({sx}, {sy})")
+            else:
+                sx, sy = _i("x", 0), _i("y", 0)
+                label = f"({sx}, {sy})"
+
+            button = str(action.get("button", "left")).lower()
+            if button not in {"left", "right", "middle"}:
+                button = "left"
+            clicks = max(1, min(3, _i("clicks", 1)))
+            if self.overlay and settings.show_overlay:
+                self.overlay.show_pointer_pulse(sx, sy, label, duration=0.8)
+            click_at(sx, sy, button=button, clicks=clicks, glide=settings.glide_cursor)
+            return f"Clicked {label} at ({sx}, {sy})"
+
+        if kind == "type":
+            text = str(action.get("text", ""))
+            replace = bool(action.get("replace", True))
+            enter = bool(action.get("press_enter", False))
+            type_text(text, replace=replace, press_enter=enter)
+            preview = text if len(text) <= 40 else text[:37] + "..."
+            return f"Typed '{preview}'" + (" + Enter" if enter else "")
+
+        if kind == "press_key":
+            key = str(action.get("key", ""))
+            ok = press_key(key)
+            return f"Pressed {key}" if ok else f"Unknown key: {key}"
+
+        if kind == "hotkey":
+            keys = action.get("keys", "")
+            ok = press_hotkey(keys)
+            return f"Pressed {keys}" if ok else f"Unknown hotkey: {keys}"
+
+        if kind == "scroll":
+            if shot is not None:
+                sx, sy = img_xy_to_screen(float(action.get("x", 500)), float(action.get("y", 400)), shot)
+            else:
+                sx, sy = 640, 400
+            dy = int(action.get("dy", -4))
+            dx = int(action.get("dx", 0))
+            scroll_at(sx, sy, dy=dy, dx=dx)
+            return f"Scrolled ({dx}, {dy}) at ({sx}, {sy})"
+
+        if kind == "drag":
+            if shot is not None:
