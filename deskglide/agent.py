@@ -439,3 +439,47 @@ class DesktopAgent:
                 msg = f"Skipped illegal move candidate: {move}"
                 self.on_event({"type": "done", "status": "warn", "message": msg})
                 history.append({"summary": msg})
+                return
+
+            san = board.san(move)
+            fx, fy = square_to_screen(move.from_square, bbox, orientation)
+            tx, ty = square_to_screen(move.to_square, bbox, orientation)
+
+            before_shot = capture_screen(
+                blocked_apps=settings.blocked_apps,
+                shared_app=settings.shared_app,
+                max_width=settings.screenshot_max_width,
+                quality=settings.screenshot_quality,
+            )
+            before_hash = board_region_hash(bbox, before_shot)
+
+            if self.overlay and settings.show_overlay:
+                self.overlay.show_pointer_pulse(fx, fy, f"Move {san}", duration=0.55)
+            click_at(fx, fy, glide=settings.glide_cursor)
+            time.sleep(0.14)
+            if self.overlay and settings.show_overlay:
+                self.overlay.show_pointer_pulse(tx, ty, san, duration=0.55)
+            click_at(tx, ty, glide=settings.glide_cursor)
+            time.sleep(0.35)
+
+            after_shot = capture_screen(
+                blocked_apps=settings.blocked_apps,
+                shared_app=settings.shared_app,
+                max_width=settings.screenshot_max_width,
+                quality=settings.screenshot_quality,
+            )
+            after_hash = board_region_hash(bbox, after_shot)
+            if after_hash == before_hash:
+                # Fallback: drag piece if click-click didn't register
+                drag_between(fx, fy, tx, ty, glide=settings.glide_cursor)
+                time.sleep(0.35)
+                after_shot = capture_screen(
+                    blocked_apps=settings.blocked_apps,
+                    shared_app=settings.shared_app,
+                    max_width=settings.screenshot_max_width,
+                    quality=settings.screenshot_quality,
+                )
+                if board_region_hash(bbox, after_shot) == before_hash:
+                    msg = f"Move {san} did not register on board. Stopping instead of repeating."
+                    self.on_event({"type": "done", "status": "warn", "message": msg})
+                    history.append({"summary": msg})
