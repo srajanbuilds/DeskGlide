@@ -307,3 +307,47 @@ class DesktopAgent:
                     final_msg = "Stopped."
                     break
 
+                # Execute action
+                summary = self._execute_action(kind, action, target_elem, shot, settings)
+                elapsed_ms = int((time.time() - step_t0) * 1000)
+                step_rec = {
+                    "index": step_idx,
+                    "kind": kind,
+                    "summary": summary,
+                    "reason": reason,
+                    "ms": elapsed_ms,
+                }
+                history.append(step_rec)
+                self.on_event({"type": "step", "step": step_rec})
+
+                # Smart adaptive settle delay (faster for typing/keys, slightly longer for clicks)
+                if kind in {"type", "press_key", "hotkey", "scroll"}:
+                    time.sleep(0.15)
+                elif kind in {"click", "drag", "focus_window"}:
+                    time.sleep(0.30)
+            else:
+                final_msg = f"Reached step limit ({settings.max_steps})."
+                self.on_event({"type": "done", "status": "warn", "message": final_msg})
+        except Exception as exc:
+            final_msg = f"Error: {exc}"
+            self.on_event({"type": "error", "message": final_msg})
+        finally:
+            if self.overlay:
+                self.overlay.clear()
+            save_run(
+                {
+                    "goal": goal,
+                    "mode": settings.mode,
+                    "provider": settings.provider,
+                    "model": settings.model,
+                    "ok": final_ok,
+                    "duration_s": round(time.time() - t0, 2),
+                    "steps": history,
+                    "message": final_msg,
+                }
+            )
+            with self._lock:
+                self.running = False
+                self.paused = False
+
+    def _run_chess_loop(self, goal: str, settings: Settings, history: list[dict[str, Any]]) -> None:
