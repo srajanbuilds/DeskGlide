@@ -37,3 +37,16 @@ DANGEROUS_SHELL_RE = re.compile(
 RISKY_HOTKEYS = {
     "alt+f4",
     "ctrl+shift+delete",
+    "ctrl+shift+del",
+    "shift+delete",
+    "shift+del",
+    "ctrl+alt+delete",
+    "ctrl+alt+del",
+    "win+r",
+}
+
+CARD_RE = re.compile(r"(?:\d[\s\-]*?){13,19}")
+
+
+def _clean_text(s: str) -> str:
+    return _INVISIBLE_RE.sub("", s or "")
