@@ -128,3 +128,16 @@ def evaluate_action(
         )
 
     # 3. Hard-block password fields and payment card numbers
+    if kind == "type":
+        if is_password:
+            return GuardDecision(
+                allowed=False,
+                blocked_reason="Blocked: DeskGlide never types into password fields.",
+            )
+        if contains_card_number(text):
+            return GuardDecision(
+                allowed=False,
+                blocked_reason="Blocked: Detected a possible payment card number. DeskGlide never types card numbers.",
+            )
+        if re.search(r"\b(password|passcode|pin|cvv|cvc)\b", element_name, re.IGNORECASE):
+            return GuardDecision(
