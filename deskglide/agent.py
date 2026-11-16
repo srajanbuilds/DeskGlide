@@ -571,3 +571,48 @@ class DesktopAgent:
 
         if kind == "drag":
             if shot is not None:
+                x1, y1 = img_xy_to_screen(float(action.get("x1", 0)), float(action.get("y1", 0)), shot)
+                x2, y2 = img_xy_to_screen(float(action.get("x2", 0)), float(action.get("y2", 0)), shot)
+            else:
+                x1, y1 = int(action.get("x1", 0)), int(action.get("y1", 0))
+                x2, y2 = int(action.get("x2", 0)), int(action.get("y2", 0))
+            drag_between(x1, y1, x2, y2, glide=settings.glide_cursor)
+            return f"Dragged ({x1},{y1}) → ({x2},{y2})"
+
+        if kind == "open_app":
+            raw = str(action.get("target", ""))
+            target = resolve_app_target(raw)
+            msg = open_target(target)
+            time.sleep(0.8)
+            return msg
+
+        if kind == "focus_window":
+            query = str(action.get("query", ""))
+            win = focus_window(query)
+            return f"Focused '{win.title}'" if win else f"Window not found: {query}"
+
+        if kind == "annotate":
+            if shot is not None:
+                sx, sy = img_xy_to_screen(float(action.get("x", 300)), float(action.get("y", 300)), shot)
+                scale = float(shot.get("scale", 1.0)) or 1.0
+                w = int(round(float(action.get("w", 160)) / scale))
+                h = int(round(float(action.get("h", 48)) / scale))
+            else:
+                sx, sy, w, h = int(action.get("x", 300)), int(action.get("y", 300)), int(action.get("w", 160)), int(action.get("h", 48))
+            label = str(action.get("label", ""))
+            if self.overlay and settings.show_overlay:
+                self.overlay.show_box(sx, sy, w, h, label, duration=3.0)
+            return f"Highlighted '{label}'"
+
+        if kind == "remember":
+            fact = str(action.get("fact", "")).strip()
+            if fact:
+                add_memory(fact)
+            return f"Remembered: {fact}"
+
+        if kind == "wait":
+            secs = max(0.2, min(5.0, float(action.get("seconds", 1.0))))
+            time.sleep(secs)
+            return f"Waited {secs:.1f}s"
+
+        return f"Ignored unknown action: {kind}"
