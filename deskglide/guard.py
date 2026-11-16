@@ -24,3 +24,16 @@ RISKY_PATTERNS = re.compile(
 CAPTCHA_PATTERNS = re.compile(
     r"\b(captcha|recaptcha|hcaptcha|turnstile|verify you are human|i am not a robot|i'm not a robot)\b",
     re.IGNORECASE,
+)
+
+DANGEROUS_TARGET_SCHEMES = ("javascript:", "vbscript:", "file:", "data:", "ms-msdt:")
+DANGEROUS_SHELL_RE = re.compile(
+    r"\b(cmd(?:\.exe)?\s*/[ck]|powershell(?:\.exe)?\s+-(?:enc|encodedcommand|command|c)\b|"
+    r"format\s+[a-z]:|diskpart|reg\s+delete|bcdedit|netsh\s+advfirewall\s+set\s+allprofiles\s+state\s+off|"
+    r"rm\s+-rf|del\s+/[sfq]|rundll32|mshta|wscript|cscript|certutil)\b",
+    re.IGNORECASE,
+)
+
+RISKY_HOTKEYS = {
+    "alt+f4",
+    "ctrl+shift+delete",
