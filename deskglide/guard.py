@@ -63,3 +63,16 @@ def _luhn_check(digits: str) -> bool:
             d *= 2
             if d > 9:
                 d -= 9
+        checksum += d
+        alt = not alt
+    return checksum % 10 == 0
+
+
+def contains_card_number(text: str) -> bool:
+    cleaned = _clean_text(text)
+    for match in CARD_RE.findall(cleaned):
+        digits = "".join(ch for ch in match if ch.isdigit())
+        if _luhn_check(digits):
+            return True
+    return False
+
