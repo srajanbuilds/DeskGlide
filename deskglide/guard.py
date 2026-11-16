@@ -167,3 +167,17 @@ def evaluate_action(
         if m:
             label = element_name or target or reason or kind
             return GuardDecision(
+                allowed=True,
+                requires_confirm=True,
+                risk_reason=f"This action may be irreversible ({m.group(1)}): {label}",
+            )
+        if kind == "hotkey":
+            norm_hk = _normalize_hotkey(action.get("keys", ""))
+            if norm_hk in RISKY_HOTKEYS:
+                return GuardDecision(
+                    allowed=True,
+                    requires_confirm=True,
+                    risk_reason=f"Hotkey '{action.get('keys')}' can close, delete, or launch privileged commands.",
+                )
+
+    return GuardDecision(allowed=True)
