@@ -50,3 +50,16 @@ CARD_RE = re.compile(r"(?:\d[\s\-]*?){13,19}")
 
 def _clean_text(s: str) -> str:
     return _INVISIBLE_RE.sub("", s or "")
+
+
+def _luhn_check(digits: str) -> bool:
+    nums = [int(c) for c in digits if c.isdigit()]
+    if len(nums) < 13 or len(nums) > 19:
+        return False
+    checksum = 0
+    alt = False
+    for d in reversed(nums):
+        if alt:
+            d *= 2
+            if d > 9:
+                d -= 9
