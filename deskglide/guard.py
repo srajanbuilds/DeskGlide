@@ -154,3 +154,16 @@ def evaluate_action(
                 blocked_reason=f"Blocked unsafe target scheme: {target}",
             )
         if DANGEROUS_SHELL_RE.search(target):
+            return GuardDecision(
+                allowed=True,
+                requires_confirm=True,
+                risk_reason=f"Potentially dangerous command target: {target}",
+            )
+
+    # 5. Ask before risky actions
+    if confirm_risky and kind in {"click", "double_click", "press_key", "hotkey", "open_app"}:
+        combined = f"{element_name} {reason} {target} {action.get('keys', '')}"
+        m = RISKY_PATTERNS.search(combined)
+        if m:
+            label = element_name or target or reason or kind
+            return GuardDecision(
