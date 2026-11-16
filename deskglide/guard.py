@@ -115,3 +115,16 @@ def evaluate_action(
 
     # 1. Hard-block CAPTCHAs regardless of confirm_risky
     if CAPTCHA_PATTERNS.search(fg_clean) or CAPTCHA_PATTERNS.search(element_name):
+        return GuardDecision(
+            allowed=False,
+            blocked_reason="CAPTCHA detected. Please solve it manually, then continue.",
+        )
+
+    # 2. Hard-block elevated Admin windows
+    if foreground_elevated and kind in {"click", "double_click", "right_click", "type", "press_key", "hotkey", "drag", "scroll"}:
+        return GuardDecision(
+            allowed=False,
+            blocked_reason=f"'{fg_clean}' is running as Administrator. Windows blocks standard apps from controlling it.",
+        )
+
+    # 3. Hard-block password fields and payment card numbers
