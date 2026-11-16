@@ -102,3 +102,16 @@ def evaluate_action(
     target_element: dict[str, Any] | None = None,
     foreground_title: str = "",
     foreground_elevated: bool = False,
+    confirm_risky: bool = True,
+) -> GuardDecision:
+    """Evaluate an agent action before executing it on the user's desktop."""
+    kind = _clean_text(str(action.get("action", ""))).lower().strip()
+    text = _clean_text(str(action.get("text", "") or ""))
+    reason = _clean_text(str(action.get("reason", "") or ""))
+    target = _clean_text(str(action.get("target", "") or ""))
+    element_name = _clean_text(str((target_element or {}).get("name", "") or ""))
+    fg_clean = _clean_text(foreground_title)
+    is_password = bool((target_element or {}).get("is_password", False))
+
+    # 1. Hard-block CAPTCHAs regardless of confirm_risky
+    if CAPTCHA_PATTERNS.search(fg_clean) or CAPTCHA_PATTERNS.search(element_name):
