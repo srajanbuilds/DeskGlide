@@ -76,3 +76,16 @@ def contains_card_number(text: str) -> bool:
             return True
     return False
 
+
+def _normalize_hotkey(keys: Any) -> str:
+    if isinstance(keys, list):
+        parts = [str(k).strip().lower() for k in keys if str(k).strip()]
+    else:
+        raw = _clean_text(str(keys or "")).lower()
+        parts = [p.strip() for p in re.split(r"[+\-\s]+", raw) if p.strip()]
+    # Normalize aliases
+    alias = {"control": "ctrl", "windows": "win", "super": "win", "meta": "win", "del": "delete"}
+    return "+".join(alias.get(p, p) for p in parts)
+
+
+@dataclass
