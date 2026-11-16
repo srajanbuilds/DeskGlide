@@ -89,3 +89,16 @@ def _normalize_hotkey(keys: Any) -> str:
 
 
 @dataclass
+class GuardDecision:
+    allowed: bool = True
+    requires_confirm: bool = False
+    blocked_reason: str = ""
+    risk_reason: str = ""
+
+
+def evaluate_action(
+    action: dict[str, Any],
+    *,
+    target_element: dict[str, Any] | None = None,
+    foreground_title: str = "",
+    foreground_elevated: bool = False,
