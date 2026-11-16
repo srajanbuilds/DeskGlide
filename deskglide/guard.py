@@ -141,3 +141,16 @@ def evaluate_action(
             )
         if re.search(r"\b(password|passcode|pin|cvv|cvc)\b", element_name, re.IGNORECASE):
             return GuardDecision(
+                allowed=False,
+                blocked_reason=f"Blocked: Refusing to type into sensitive field '{element_name}'.",
+            )
+
+    # 4. Hard-block dangerous URI schemes on open_app
+    if kind == "open_app":
+        tl = target.strip().lower()
+        if any(tl.startswith(sch) for sch in DANGEROUS_TARGET_SCHEMES):
+            return GuardDecision(
+                allowed=False,
+                blocked_reason=f"Blocked unsafe target scheme: {target}",
+            )
+        if DANGEROUS_SHELL_RE.search(target):
