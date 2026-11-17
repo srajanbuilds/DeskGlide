@@ -94,3 +94,16 @@ class GlobalHooks:
         self._last_esc_time = 0.0
         self._last_mouse_pt: tuple[int, int] | None = None
         self._last_mouse_notify = 0.0
+
+    def start(self) -> None:
+        if self._thread and self._thread.is_alive():
+            return
+        self._stop_event.clear()
+        self._thread = threading.Thread(target=self._run, name="DeskGlideHooks", daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop_event.set()
+        if self._thread_id:
+            user32.PostThreadMessageW(self._thread_id, WM_QUIT, 0, 0)
+        if self._thread and self._thread.is_alive():
