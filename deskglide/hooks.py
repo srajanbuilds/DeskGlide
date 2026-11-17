@@ -80,3 +80,17 @@ class GlobalHooks:
         self.on_ptt_down = on_ptt_down
         self.on_ptt_up = on_ptt_up
         self.on_emergency_stop = on_emergency_stop
+        self.on_user_mouse = on_user_mouse
+
+        self._thread: threading.Thread | None = None
+        self._thread_id: int = 0
+        self._stop_event = threading.Event()
+        self._kb_hook = None
+        self._ms_hook = None
+        self._kb_proc = None
+        self._ms_proc = None
+
+        self._ptt_active = False
+        self._last_esc_time = 0.0
+        self._last_mouse_pt: tuple[int, int] | None = None
+        self._last_mouse_notify = 0.0
