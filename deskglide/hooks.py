@@ -25,3 +25,17 @@ WM_RBUTTONDOWN = 0x0204
 WM_QUIT = 0x0012
 
 VK_ESCAPE = 0x1B
+VK_SPACE = 0x20
+VK_CONTROL = 0x11
+VK_LCONTROL = 0xA2
+VK_RCONTROL = 0xA3
+
+ULONG_PTR = ctypes.c_uint64 if ctypes.sizeof(ctypes.c_void_p) == 8 else ctypes.c_uint32
+LRESULT = ctypes.c_ssize_t
+
+
+class KBDLLHOOKSTRUCT(ctypes.Structure):
+    _fields_ = [
+        ("vkCode", wt.DWORD),
+        ("scanCode", wt.DWORD),
+        ("flags", wt.DWORD),
