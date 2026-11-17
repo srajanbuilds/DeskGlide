@@ -39,3 +39,16 @@ class KBDLLHOOKSTRUCT(ctypes.Structure):
         ("vkCode", wt.DWORD),
         ("scanCode", wt.DWORD),
         ("flags", wt.DWORD),
+        ("time", wt.DWORD),
+        ("dwExtraInfo", ULONG_PTR),
+    ]
+
+
+class MSLLHOOKSTRUCT(ctypes.Structure):
+    _fields_ = [
+        ("pt", wt.POINT),
+        ("mouseData", wt.DWORD),
+        ("flags", wt.DWORD),
+        ("time", wt.DWORD),
+        ("dwExtraInfo", ULONG_PTR),
+    ]
