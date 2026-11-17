@@ -66,3 +66,17 @@ user32.GetAsyncKeyState.restype = ctypes.c_short
 user32.PostThreadMessageW.argtypes = [wt.DWORD, wt.UINT, wt.WPARAM, wt.LPARAM]
 
 
+class GlobalHooks:
+    """Listens globally for Ctrl+Space, Esc×2 emergency stop, and physical mouse movement."""
+
+    def __init__(
+        self,
+        *,
+        on_ptt_down: Callable[[], None] | None = None,
+        on_ptt_up: Callable[[], None] | None = None,
+        on_emergency_stop: Callable[[], None] | None = None,
+        on_user_mouse: Callable[[], None] | None = None,
+    ) -> None:
+        self.on_ptt_down = on_ptt_down
+        self.on_ptt_up = on_ptt_up
+        self.on_emergency_stop = on_emergency_stop
