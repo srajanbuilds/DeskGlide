@@ -148,3 +148,17 @@ class GlobalHooks:
                             return 1
             return user32.CallNextHookEx(self._kb_hook, n_code, w_param, l_param)
 
+        def _ms_handler(n_code: int, w_param: int, l_param: int) -> int:
+            if n_code >= 0 and self.on_user_mouse:
+                ms = ctypes.cast(l_param, ctypes.POINTER(MSLLHOOKSTRUCT)).contents
+                if ms.dwExtraInfo != SYNTHETIC_TAG:
+                    if w_param in (WM_LBUTTONDOWN, WM_RBUTTONDOWN):
+                        now = time.monotonic()
+                        if now - self._last_mouse_notify > 0.35:
+                            self._last_mouse_notify = now
+                            self._fire_async(self.on_user_mouse)
+                    elif w_param == WM_MOUSEMOVE:
+                        pt = (int(ms.pt.x), int(ms.pt.y))
+                        if self._last_mouse_pt is not None:
+                            dx = abs(pt[0] - self._last_mouse_pt[0])
+                            dy = abs(pt[1] - self._last_mouse_pt[1])
