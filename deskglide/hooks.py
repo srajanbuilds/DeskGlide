@@ -162,3 +162,17 @@ class GlobalHooks:
                         if self._last_mouse_pt is not None:
                             dx = abs(pt[0] - self._last_mouse_pt[0])
                             dy = abs(pt[1] - self._last_mouse_pt[1])
+                            if dx + dy > 22:
+                                now = time.monotonic()
+                                if now - self._last_mouse_notify > 0.5:
+                                    self._last_mouse_notify = now
+                                    self._fire_async(self.on_user_mouse)
+                        self._last_mouse_pt = pt
+            return user32.CallNextHookEx(self._ms_hook, n_code, w_param, l_param)
+
+        self._kb_proc = HOOKPROC(_kb_handler)
+        self._ms_proc = HOOKPROC(_ms_handler)
+        hmod = kernel32.GetModuleHandleW(None)
+        self._kb_hook = user32.SetWindowsHookExW(WH_KEYBOARD_LL, self._kb_proc, hmod, 0)
+        self._ms_hook = user32.SetWindowsHookExW(WH_MOUSE_LL, self._ms_proc, hmod, 0)
+
