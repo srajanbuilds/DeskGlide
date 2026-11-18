@@ -107,3 +107,17 @@ class GlobalHooks:
         if self._thread_id:
             user32.PostThreadMessageW(self._thread_id, WM_QUIT, 0, 0)
         if self._thread and self._thread.is_alive():
+            self._thread.join(timeout=2.0)
+
+    def _fire_async(self, cb: Callable[[], None] | None) -> None:
+        if cb:
+            threading.Thread(target=cb, daemon=True).start()
+
+    def _run(self) -> None:
+        self._thread_id = kernel32.GetCurrentThreadId()
+
+        def _kb_handler(n_code: int, w_param: int, l_param: int) -> int:
+            if n_code >= 0:
+                kb = ctypes.cast(l_param, ctypes.POINTER(KBDLLHOOKSTRUCT)).contents
+                if kb.dwExtraInfo != SYNTHETIC_TAG:
+                    vk = int(kb.vkCode)
