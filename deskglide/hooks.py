@@ -121,3 +121,17 @@ class GlobalHooks:
                 kb = ctypes.cast(l_param, ctypes.POINTER(KBDLLHOOKSTRUCT)).contents
                 if kb.dwExtraInfo != SYNTHETIC_TAG:
                     vk = int(kb.vkCode)
+                    is_down = w_param in (WM_KEYDOWN, WM_SYSKEYDOWN)
+                    is_up = w_param in (WM_KEYUP, WM_SYSKEYUP)
+
+                    if is_down and vk == VK_ESCAPE:
+                        now = time.monotonic()
+                        if now - self._last_esc_time < 0.65:
+                            self._last_esc_time = 0.0
+                            self._fire_async(self.on_emergency_stop)
+                        else:
+                            self._last_esc_time = now
+
+                    if vk == VK_SPACE:
+                        ctrl_down = bool(
+                            user32.GetAsyncKeyState(VK_CONTROL) & 0x8000
