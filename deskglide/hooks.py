@@ -176,3 +176,17 @@ class GlobalHooks:
         self._kb_hook = user32.SetWindowsHookExW(WH_KEYBOARD_LL, self._kb_proc, hmod, 0)
         self._ms_hook = user32.SetWindowsHookExW(WH_MOUSE_LL, self._ms_proc, hmod, 0)
 
+        msg = wt.MSG()
+        while not self._stop_event.is_set():
+            res = user32.GetMessageW(ctypes.byref(msg), None, 0, 0)
+            if res <= 0:
+                break
+            user32.TranslateMessage(ctypes.byref(msg))
+            user32.DispatchMessageW(ctypes.byref(msg))
+
+        if self._kb_hook:
+            user32.UnhookWindowsHookEx(self._kb_hook)
+            self._kb_hook = None
+        if self._ms_hook:
+            user32.UnhookWindowsHookEx(self._ms_hook)
+            self._ms_hook = None
