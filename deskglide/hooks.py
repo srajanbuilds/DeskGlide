@@ -135,3 +135,16 @@ class GlobalHooks:
                     if vk == VK_SPACE:
                         ctrl_down = bool(
                             user32.GetAsyncKeyState(VK_CONTROL) & 0x8000
+                            or user32.GetAsyncKeyState(VK_LCONTROL) & 0x8000
+                            or user32.GetAsyncKeyState(VK_RCONTROL) & 0x8000
+                        )
+                        if is_down and ctrl_down and not self._ptt_active:
+                            self._ptt_active = True
+                            self._fire_async(self.on_ptt_down)
+                            return 1  # Swallow space while talking
+                        if is_up and self._ptt_active:
+                            self._ptt_active = False
+                            self._fire_async(self.on_ptt_up)
+                            return 1
+            return user32.CallNextHookEx(self._kb_hook, n_code, w_param, l_param)
+
