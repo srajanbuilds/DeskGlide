@@ -70,3 +70,17 @@ def test_guardrails_password_card_captcha_risk() -> None:
 
 def test_json_extractor() -> None:
     obj = _extract_json('```json\n{"action":"done","message":"All set"}\n```')
+    assert obj == {"action": "done", "message": "All set"}
+    obj2 = _extract_json('Sure! Here is the step: {"action":"wait","seconds":1}')
+    assert obj2["action"] == "wait"
+
+
+def test_prompt_builder_and_presets() -> None:
+    assert "gemini" in PROVIDER_PRESETS and "ollama" in PROVIDER_PRESETS
+    prompt = build_user_prompt(
+        goal="Open Notepad",
+        mode="act",
+        language="auto",
+        context={
+            "screenshot": {"width": 1280, "height": 720, "screen_left": 0, "screen_top": 0, "scale": 0.667},
+            "foreground": {"title": "Desktop", "process_name": "explorer.exe", "elevated": False},
