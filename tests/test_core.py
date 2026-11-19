@@ -41,3 +41,17 @@ def test_verify_target_element() -> None:
 
 def test_guardrails_password_card_captcha_risk() -> None:
     assert contains_card_number("4111 1111 1111 1111") is True
+    assert contains_card_number("order number 12345") is False
+
+    # Password field blocked
+    d = evaluate_action({"action": "type", "text": "secret"}, target_element={"name": "Password", "is_password": True})
+    assert d.allowed is False
+
+    # Card number blocked
+    d = evaluate_action({"action": "type", "text": "4111-1111-1111-1111"}, target_element={"name": "Input"})
+    assert d.allowed is False
+
+    # CAPTCHA blocked
+    d = evaluate_action({"action": "click"}, foreground_title="Verify you are human - reCAPTCHA")
+    assert d.allowed is False
+
