@@ -99,3 +99,17 @@ def test_keyring_roundtrip() -> None:
     assert set_api_key(prov, "test-secret-123") is True
     assert get_api_key(prov) == "test-secret-123"
     assert set_api_key(prov, "") is True
+    assert get_api_key(prov) == ""
+
+
+def test_live_capture_and_windows() -> None:
+    wins = list_visible_windows()
+    assert isinstance(wins, list)
+    shot = capture_screen(max_width=640, quality=60)
+    assert shot["width"] > 0 and shot["height"] > 0 and len(shot["b64_jpeg"]) > 100
+    elems = read_ui_elements(max_elements=10)
+    assert isinstance(elems, list)
+
+
+def test_mcp_jsonrpc_and_http_security() -> None:
+    s = Settings()
