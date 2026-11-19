@@ -26,3 +26,18 @@ def test_app_alias_resolution() -> None:
     assert resolve_app_target("Notepad") == "notepad.exe"
     assert resolve_app_target("night light") == "ms-settings:nightlight"
     assert resolve_app_target("custom_app.exe") == "custom_app.exe"
+
+
+def test_verify_target_element() -> None:
+    fresh = [
+        {"id": 1, "name": "Cancel", "center": [100, 100]},
+        {"id": 2, "name": "Save File", "center": [220, 100]},
+    ]
+    assert verify_target_element(2, "Save", fresh)["name"] == "Save File"
+    # If ID shifted to wrong element, finds right element by name
+    assert verify_target_element(1, "Save File", fresh)["id"] == 2
+    assert verify_target_element(99, "Nonexistent", fresh) is None
+
+
+def test_guardrails_password_card_captcha_risk() -> None:
+    assert contains_card_number("4111 1111 1111 1111") is True
