@@ -55,3 +55,18 @@ def test_guardrails_password_card_captcha_risk() -> None:
     d = evaluate_action({"action": "click"}, foreground_title="Verify you are human - reCAPTCHA")
     assert d.allowed is False
 
+    # Elevated window blocked
+    d = evaluate_action({"action": "click"}, foreground_title="Task Manager", foreground_elevated=True)
+    assert d.allowed is False
+
+    # Risky action triggers confirmation
+    d = evaluate_action({"action": "click", "reason": "Click Delete"}, target_element={"name": "Delete All"})
+    assert d.allowed is True and d.requires_confirm is True
+
+    # Benign click allowed silently
+    d = evaluate_action({"action": "click", "reason": "Open menu"}, target_element={"name": "File"})
+    assert d.allowed is True and d.requires_confirm is False
+
+
+def test_json_extractor() -> None:
+    obj = _extract_json('```json\n{"action":"done","message":"All set"}\n```')
