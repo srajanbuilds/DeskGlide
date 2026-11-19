@@ -84,3 +84,18 @@ def test_prompt_builder_and_presets() -> None:
         context={
             "screenshot": {"width": 1280, "height": 720, "screen_left": 0, "screen_top": 0, "scale": 0.667},
             "foreground": {"title": "Desktop", "process_name": "explorer.exe", "elevated": False},
+            "windows": [],
+            "elements": [{"id": 1, "type": "Button", "name": "Start", "center": [24, 1050]}],
+        },
+        history=[],
+        memory=["User prefers Edge"],
+        steering=["Actually open WordPad"],
+    )
+    assert "Open Notepad" in prompt and "Actually open WordPad" in prompt and "User prefers Edge" in prompt
+
+
+def test_keyring_roundtrip() -> None:
+    prov = "_deskglide_unit_test_"
+    assert set_api_key(prov, "test-secret-123") is True
+    assert get_api_key(prov) == "test-secret-123"
+    assert set_api_key(prov, "") is True
