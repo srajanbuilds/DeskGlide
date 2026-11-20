@@ -185,3 +185,18 @@ def test_provider_retry_and_fallback_mocked(monkeypatch) -> None:
         if len(calls) == 2:
             return httpx.Response(429, headers={"Retry-After": "0.1"}, text="rate limited")
         return httpx.Response(
+            200,
+            json={"candidates": [{"content": {"parts": [{"text": '{"action":"done","message":"fast!"}'}]}}]},
+        )
+
+    mock_client = httpx.Client(transport=httpx.MockTransport(handler))
+    monkeypatch.setattr(prov, "_custom_client_override", mock_client)
+    monkeypatch.setattr(prov, "get_api_key", lambda _p: "fake-key")
+    retries: list[str] = []
+    s = Settings(provider="gemini", model="gemini-flash-lite-latest")
+    res = prov.call_vision_model(s, prompt_text="test", on_retry=retries.append)
+    assert res == {"action": "done", "message": "fast!"}
+    assert len(calls) == 3
+    assert any("Switching" in r for r in retries)
+    assert any("Rate limited" in r for r in retries)
+
