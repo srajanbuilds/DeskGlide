@@ -113,3 +113,17 @@ def test_live_capture_and_windows() -> None:
 
 def test_mcp_jsonrpc_and_http_security() -> None:
     s = Settings()
+    s.ensure_defaults()
+    init_resp = handle_jsonrpc({"jsonrpc": "2.0", "id": 1, "method": "initialize"}, s)
+    assert init_resp["result"]["serverInfo"]["name"] == "deskglide"
+
+    list_resp = handle_jsonrpc({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, s)
+    tool_names = {t["name"] for t in list_resp["result"]["tools"]}
+    assert {"screenshot", "click", "type_text", "ui_elements", "annotate"}.issubset(tool_names)
+
+    # HTTP server auth & Origin rejection
+    srv = McpHttpServer(port=0, token="secret-tok", get_settings=lambda: s)
+    srv.start()
+    port = srv._server.server_address[1]
+    url = f"http://127.0.0.1:{port}/mcp"
+    body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}).encode("utf-8")
