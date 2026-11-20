@@ -127,3 +127,18 @@ def test_mcp_jsonrpc_and_http_security() -> None:
     port = srv._server.server_address[1]
     url = f"http://127.0.0.1:{port}/mcp"
     body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}).encode("utf-8")
+    try:
+        # 1. Missing token -> 401
+        req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"}, method="POST")
+        try:
+            urllib.request.urlopen(req, timeout=3)
+            assert False, "Expected 401"
+        except urllib.error.HTTPError as e:
+            assert e.code == 401
+
+        # 2. Browser Origin header -> 403
+        req = urllib.request.Request(
+            url,
+            data=body,
+            headers={"Content-Type": "application/json", "Authorization": "Bearer secret-tok", "Origin": "https://evil.example"},
+            method="POST",
