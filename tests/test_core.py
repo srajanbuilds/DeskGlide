@@ -142,3 +142,17 @@ def test_mcp_jsonrpc_and_http_security() -> None:
             data=body,
             headers={"Content-Type": "application/json", "Authorization": "Bearer secret-tok", "Origin": "https://evil.example"},
             method="POST",
+        )
+        try:
+            urllib.request.urlopen(req, timeout=3)
+            assert False, "Expected 403"
+        except urllib.error.HTTPError as e:
+            assert e.code == 403
+
+        # 3. Valid Bearer token without Origin -> 200
+        req = urllib.request.Request(
+            url,
+            data=body,
+            headers={"Content-Type": "application/json", "Authorization": "Bearer secret-tok"},
+            method="POST",
+        )
