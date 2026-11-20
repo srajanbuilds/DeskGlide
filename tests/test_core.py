@@ -171,3 +171,17 @@ def test_stale_model_auto_migration() -> None:
 
 
 def test_provider_retry_and_fallback_mocked(monkeypatch) -> None:
+    import httpx
+    import deskglide.providers as prov
+
+    calls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        # First model returns 404 (deprecated/unavailable) -> triggers fallback to next model
+        if "gemini-flash-lite-latest" in request.url.path:
+            return httpx.Response(404, text="model not found")
+        # Second model returns 429 once (with tiny Retry-After), then succeeds on retry!
+        if len(calls) == 2:
+            return httpx.Response(429, headers={"Retry-After": "0.1"}, text="rate limited")
+        return httpx.Response(
