@@ -156,3 +156,18 @@ def test_mcp_jsonrpc_and_http_security() -> None:
             headers={"Content-Type": "application/json", "Authorization": "Bearer secret-tok"},
             method="POST",
         )
+        with urllib.request.urlopen(req, timeout=3) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            assert resp.status == 200 and len(data["result"]["tools"]) >= 10
+    finally:
+        srv.stop()
+
+
+def test_stale_model_auto_migration() -> None:
+    s = Settings(provider="gemini", model="gemini-2.5-flash", live_model="gemini-2.5-flash-native-audio-preview-12-2025")
+    s.ensure_defaults()
+    assert s.model == "gemini-flash-lite-latest"
+    assert s.live_model == "gemini-3.1-flash-live-preview"
+
+
+def test_provider_retry_and_fallback_mocked(monkeypatch) -> None:
