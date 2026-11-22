@@ -43,3 +43,14 @@ _SAFE_OPS = {
     ast.Mult: operator.mul,
     ast.Div: operator.truediv,
     ast.FloorDiv: operator.floordiv,
+    ast.Mod: operator.mod,
+    ast.Pow: operator.pow,
+    ast.USub: operator.neg,
+    ast.UAdd: operator.pos,
+}
+
+
+def resolve_app_target(name: str) -> str:
+    n = name.strip()
+    return APP_ALIASES.get(n.lower(), n)
+
