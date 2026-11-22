@@ -31,3 +31,15 @@ APP_ALIASES: dict[str, str] = {
     "wifi": "ms-settings:network-wifi",
     "wi-fi": "ms-settings:network-wifi",
     "network settings": "ms-settings:network",
+    "dark mode": "ms-settings:personalization-colors",
+    "task manager": "taskmgr.exe",
+    "snipping tool": "snippingtool.exe",
+    "clock": "ms-clock:",
+}
+
+_SAFE_OPS = {
+    ast.Add: operator.add,
+    ast.Sub: operator.sub,
+    ast.Mult: operator.mul,
+    ast.Div: operator.truediv,
+    ast.FloorDiv: operator.floordiv,
