@@ -77,3 +77,14 @@ def _eval_ast(node: ast.AST, depth: int = 0) -> float:
 
 
 _DATE_OR_PHONE_RE = re.compile(
+    r"^\d{4}-\d{1,2}-\d{1,2}$|^\d{1,2}-\d{1,2}-\d{2,4}$|^\d{3}-\d{3}-\d{4}$|^\d{3}-\d{4}$"
+)
+
+
+def try_parse_math(text: str) -> tuple[str, str] | None:
+    """Detect natural-language arithmetic like '52 plus 96' or '12 percent of 250'.
+
+    Returns (calculator_expression, formatted_result) or None.
+    """
+    t = text.strip().lower()
+    if not t or len(t) > 120:
