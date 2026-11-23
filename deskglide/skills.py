@@ -88,3 +88,14 @@ def try_parse_math(text: str) -> tuple[str, str] | None:
     """
     t = text.strip().lower()
     if not t or len(t) > 120:
+        return None
+    t = re.sub(r"^(?:calculate|compute|what is|what's|solve|open calculator and (?:calculate|compute|find))\s+", "", t)
+    t = t.rstrip("?.!").strip()
+
+    # Reject dates (2026-12-21) and phone numbers (555-123-4567) so they never launch Calculator
+    if _DATE_OR_PHONE_RE.match(t):
+        return None
+
+    # Handle "X percent of Y"
+    pct = re.fullmatch(r"(-?\d+(?:\.\d+)?)\s*(?:%|percent)\s+of\s+(-?\d+(?:\.\d+)?)", t)
+    if pct:
