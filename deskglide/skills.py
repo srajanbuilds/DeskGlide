@@ -65,3 +65,15 @@ def _eval_ast(node: ast.AST, depth: int = 0) -> float:
     if isinstance(node, ast.BinOp) and type(node.op) in _SAFE_OPS:
         left = _eval_ast(node.left, depth + 1)
         right = _eval_ast(node.right, depth + 1)
+        if isinstance(node.op, ast.Pow) and (abs(right) > 30 or abs(left) > 1e6):
+            raise ValueError("Exponent too large")
+        val = float(_SAFE_OPS[type(node.op)](left, right))
+        if val != val or val in (float("inf"), float("-inf")):
+            raise ValueError("Non-finite result")
+        return val
+    if isinstance(node, ast.UnaryOp) and type(node.op) in _SAFE_OPS:
+        return float(_SAFE_OPS[type(node.op)](_eval_ast(node.operand, depth + 1)))
+    raise ValueError("Unsupported expression")
+
+
+_DATE_OR_PHONE_RE = re.compile(
