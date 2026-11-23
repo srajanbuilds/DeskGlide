@@ -99,3 +99,14 @@ def try_parse_math(text: str) -> tuple[str, str] | None:
     # Handle "X percent of Y"
     pct = re.fullmatch(r"(-?\d+(?:\.\d+)?)\s*(?:%|percent)\s+of\s+(-?\d+(?:\.\d+)?)", t)
     if pct:
+        a, b = float(pct.group(1)), float(pct.group(2))
+        val = (a / 100.0) * b
+        expr = f"{a:g}/100*{b:g}"
+        return expr, f"{val:g}"
+
+    # Convert spoken operators
+    norm = t
+    replacements = [
+        (r"\bmultiplied by\b|\btimes\b|×", "*"),
+        (r"\bdivided by\b|\bover\b|÷", "/"),
+        (r"\bplus\b|\badded to\b", "+"),
