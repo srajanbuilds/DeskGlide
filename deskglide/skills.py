@@ -54,3 +54,14 @@ def resolve_app_target(name: str) -> str:
     n = name.strip()
     return APP_ALIASES.get(n.lower(), n)
 
+
+def _eval_ast(node: ast.AST, depth: int = 0) -> float:
+    if depth > 20:
+        raise ValueError("Expression too deeply nested")
+    if isinstance(node, ast.Expression):
+        return _eval_ast(node.body, depth + 1)
+    if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
+        return float(node.value)
+    if isinstance(node, ast.BinOp) and type(node.op) in _SAFE_OPS:
+        left = _eval_ast(node.left, depth + 1)
+        right = _eval_ast(node.right, depth + 1)
