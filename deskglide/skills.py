@@ -122,3 +122,14 @@ def try_parse_math(text: str) -> tuple[str, str] | None:
     if not any(op in norm for op in ["+", "-", "*", "/"]):
         return None
     try:
+        tree = ast.parse(norm, mode="eval")
+        val = _eval_ast(tree)
+        calc_expr = re.sub(r"\s+", "", norm).replace("**", "^")
+        return calc_expr, f"{val:.10g}"
+    except Exception:
+        return None
+
+
+def verify_target_element(
+    target_id: int | None,
+    expected_name: str,
