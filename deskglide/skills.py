@@ -133,3 +133,14 @@ def try_parse_math(text: str) -> tuple[str, str] | None:
 def verify_target_element(
     target_id: int | None,
     expected_name: str,
+    fresh_elements: list[dict[str, Any]],
+) -> dict[str, Any] | None:
+    """Re-verify the target UI element before clicking so shifted windows don't misclick."""
+    if not fresh_elements:
+        return None
+    expected_l = (expected_name or "").strip().lower()
+
+    if target_id is not None:
+        by_id = next((e for e in fresh_elements if e.get("id") == target_id), None)
+        if by_id:
+            name_l = str(by_id.get("name", "")).lower()
