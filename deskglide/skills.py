@@ -110,3 +110,15 @@ def try_parse_math(text: str) -> tuple[str, str] | None:
         (r"\bmultiplied by\b|\btimes\b|×", "*"),
         (r"\bdivided by\b|\bover\b|÷", "/"),
         (r"\bplus\b|\badded to\b", "+"),
+        (r"\bminus\b|−", "-"),
+        (r"\bto the power of\b|\^", "**"),
+    ]
+    for pat, rep in replacements:
+        norm = re.sub(pat, f" {rep} ", norm)
+
+    norm = norm.strip()
+    if not re.fullmatch(r"[\d\.\s\+\-\*/\(\)]+", norm):
+        return None
+    if not any(op in norm for op in ["+", "-", "*", "/"]):
+        return None
+    try:
