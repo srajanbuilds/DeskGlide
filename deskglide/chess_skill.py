@@ -133,3 +133,36 @@ def _move_order_key(board: chess.Board, move: chess.Move) -> int:
     if board.gives_check(move):
         score += 300
     return score
+
+
+def _alphabeta(board: chess.Board, depth: int, alpha: int, beta: int, deadline: float) -> int:
+    if depth <= 0 or board.is_game_over() or time.monotonic() >= deadline:
+        return evaluate_board(board) if board.turn == chess.WHITE else -evaluate_board(board)
+
+    best = -1000000
+    moves = sorted(board.legal_moves, key=lambda m: _move_order_key(board, m), reverse=True)
+    for move in moves:
+        board.push(move)
+        val = -_alphabeta(board, depth - 1, -beta, -alpha, deadline)
+        board.pop()
+        if val > best:
+            best = val
+        if best > alpha:
+            alpha = best
+        if alpha >= beta:
+            break
+    return best
+
+
+def find_stockfish_path() -> str | None:
+    for cand in [
+        shutil.which("stockfish"),
+        str(DATA_DIR / "stockfish.exe"),
+        str(DATA_DIR / "stockfish" / "stockfish.exe"),
+    ]:
+        if cand and os.path.isfile(cand):
+            return cand
+    return None
+
+
+def pick_best_move(board: chess.Board, *, time_limit: float = 0.6, depth: int = 3) -> chess.Move:
