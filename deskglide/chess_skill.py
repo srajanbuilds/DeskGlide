@@ -335,3 +335,37 @@ def reconstruct_board_from_moves(tokens: list[str]) -> tuple[chess.Board, int]:
             break
     return board, played
 
+
+def extract_san_tokens_from_uia(elements: list[dict[str, Any]]) -> list[str]:
+    """Pull sequential SAN move tokens from UI Automation elements (chess.com/lichess move lists)."""
+    tokens: list[str] = []
+    for e in elements:
+        name = str(e.get("name", "")).strip()
+        if not name or len(name) > 12:
+            continue
+        cleaned = re.sub(r"^\d+\.+\s*", "", name).strip()
+        if _SAN_TOKEN_RE.match(cleaned.replace("0-0-0", "O-O-O").replace("0-0", "O-O")):
+            tokens.append(cleaned)
+    return tokens
+
+
+def square_to_screen(square: chess.Square, board_bbox: tuple[int, int, int, int], orientation: str = "white") -> tuple[int, int]:
+    """Map a python-chess square to its center (x, y) pixel coordinate inside board_bbox."""
+    left, top, right, bottom = board_bbox
+    sq_w = (right - left) / 8.0
+    sq_h = (bottom - top) / 8.0
+    file_idx = chess.square_file(square)  # 0=a .. 7=h
+    rank_idx = chess.square_rank(square)  # 0=1 .. 7=8
+
+    if orientation.lower() == "black":
+        col = 7 - file_idx
+        row = rank_idx
+    else:
+        col = file_idx
+        row = 7 - rank_idx
+
+    return int(round(left + (col + 0.5) * sq_w)), int(round(top + (row + 0.5) * sq_h))
+
+
+def board_region_hash(board_bbox: tuple[int, int, int, int], shot: dict[str, Any]) -> str:
+    """Compute a fast downscaled hash of the chess board area to detect board state changes."""
