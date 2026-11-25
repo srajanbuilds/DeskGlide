@@ -99,3 +99,37 @@ _PSTS = {
     chess.KING: _PST_KING,
 }
 
+# Pre-build mirrored PST lookup (python-chess squares are a1=0..h8=63)
+def _pst_score(piece_type: int, sq: int, color: bool) -> int:
+    table = _PSTS[piece_type]
+    rank = chess.square_rank(sq)
+    file = chess.square_file(sq)
+    idx = (7 - rank) * 8 + file if color == chess.WHITE else rank * 8 + file
+    return table[idx]
+
+
+def evaluate_board(board: chess.Board) -> int:
+    """Static evaluation from White's perspective in centipawns."""
+    if board.is_checkmate():
+        return -99999 if board.turn == chess.WHITE else 99999
+    if board.is_stalemate() or board.is_insufficient_material() or board.can_claim_draw():
+        return 0
+
+    score = 0
+    for sq, piece in board.piece_map().items():
+        val = _PIECE_VALUES[piece.piece_type] + _pst_score(piece.piece_type, sq, piece.color)
+        score += val if piece.color == chess.WHITE else -val
+    return score
+
+
+def _move_order_key(board: chess.Board, move: chess.Move) -> int:
+    score = 0
+    if board.is_capture(move):
+        victim = board.piece_at(move.to_square)
+        attacker = board.piece_at(move.from_square)
+        score += 1000 + (_PIECE_VALUES.get(victim.piece_type, 100) if victim else 100) - (_PIECE_VALUES.get(attacker.piece_type, 100) if attacker else 0)
+    if move.promotion:
+        score += 800 + _PIECE_VALUES.get(move.promotion, 0)
+    if board.gives_check(move):
+        score += 300
+    return score
