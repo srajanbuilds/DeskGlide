@@ -200,3 +200,37 @@ def pick_best_move(board: chess.Board, *, time_limit: float = 0.6, depth: int = 
     return best_move
 
 
+# --- Intent & spoken move parsing ---
+
+_PIECE_WORDS = {
+    "knight": chess.KNIGHT,
+    "horse": chess.KNIGHT,
+    "bishop": chess.BISHOP,
+    "rook": chess.ROOK,
+    "castle": chess.ROOK,
+    "queen": chess.QUEEN,
+    "king": chess.KING,
+    "pawn": chess.PAWN,
+}
+
+_CHESS_CMD_RE = re.compile(
+    r"\b(play chess|play this game|chess\.com|lichess|next move|best move|make a move|"
+    r"castle(?: kingside| queenside)?|checkmate|"
+    r"(?:knight|bishop|rook|queen|king|pawn)\s+(?:to|takes|x)\s+[a-h][1-8]|"
+    r"start (?:a )?new (?:chess )?game)\b",
+    re.IGNORECASE,
+)
+
+_SELF_PLAY_RE = re.compile(
+    r"\b(play chess and win|play this game|play the whole game|play for me|auto ?play chess|keep playing)\b",
+    re.IGNORECASE,
+)
+
+_NEW_GAME_RE = re.compile(r"\b(new game|start (?:a )?new (?:chess )?game|rematch|play again)\b", re.IGNORECASE)
+
+
+def is_chess_command(goal: str) -> bool:
+    return bool(_CHESS_CMD_RE.search(goal or ""))
+
+
+def is_self_play_command(goal: str) -> bool:
