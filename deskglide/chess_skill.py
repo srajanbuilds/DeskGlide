@@ -403,3 +403,37 @@ def detect_board_with_vision(settings: Settings, shot: dict[str, Any]) -> dict[s
         return None
 
     try:
+        rx1, ry1 = float(res["x1"]), float(res["y1"])
+        rx2, ry2 = float(res["x2"]), float(res["y2"])
+    except (KeyError, TypeError, ValueError):
+        return None
+
+    x1, y1 = img_xy_to_screen(rx1, ry1, shot)
+    x2, y2 = img_xy_to_screen(rx2, ry2, shot)
+    if x2 - x1 < 120 or y2 - y1 < 120:
+        return None
+
+    orientation = "black" if str(res.get("orientation", "white")).lower().startswith("b") else "white"
+    side_to_move = chess.BLACK if str(res.get("side_to_move", "white")).lower().startswith("b") else chess.WHITE
+
+    board: chess.Board | None = None
+    raw_moves = res.get("moves") or []
+    if isinstance(raw_moves, list) and raw_moves:
+        cand_board, played = reconstruct_board_from_moves([str(m) for m in raw_moves])
+        if played > 0:
+            board = cand_board
+
+    if board is None:
+        fen = str(res.get("fen", "")).strip()
+        if fen:
+            try:
+                cand_board = chess.Board(fen)
+                if cand_board.is_valid():
+                    board = cand_board
+            except Exception:
+                pass
+
+    if board is None:
+        board = chess.Board()
+        board.turn = side_to_move
+
