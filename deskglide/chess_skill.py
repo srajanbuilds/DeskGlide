@@ -369,3 +369,37 @@ def square_to_screen(square: chess.Square, board_bbox: tuple[int, int, int, int]
 
 def board_region_hash(board_bbox: tuple[int, int, int, int], shot: dict[str, Any]) -> str:
     """Compute a fast downscaled hash of the chess board area to detect board state changes."""
+    import base64
+
+    img = Image.open(io.BytesIO(base64.b64decode(shot["b64_jpeg"]))).convert("L")
+    scale = float(shot.get("scale", 1.0)) or 1.0
+    l = max(0, int((board_bbox[0] - shot["screen_left"]) * scale))
+    t = max(0, int((board_bbox[1] - shot["screen_top"]) * scale))
+    r = min(img.width, int((board_bbox[2] - shot["screen_left"]) * scale))
+    b = min(img.height, int((board_bbox[3] - shot["screen_top"]) * scale))
+    if r <= l or b <= t:
+        return ""
+    crop = img.crop((l, t, r, b)).resize((24, 24), Image.Resampling.BILINEAR)
+    arr = np.asarray(crop, dtype=np.int16) // 16
+    return hashlib.blake2b(arr.tobytes(), digest_size=12).hexdigest()
+
+
+def detect_board_with_vision(settings: Settings, shot: dict[str, Any]) -> dict[str, Any] | None:
+    """Ask the configured vision AI to locate the chess board, orientation, side to move, and FEN/moves."""
+    prompt = (
+        f"Locate the chess board in this {shot['width']}x{shot['height']} screenshot.\n"
+        "Return EXACTLY ONE JSON object:\n"
+        '{"found":true,"x1":100,"y1":100,"x2":600,"y2":600,"orientation":"white","side_to_move":"white",'
+        '"fen":"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1","moves":["e4","e5"]}\n'
+        "- x1,y1,x2,y2: tight bounding box of the 8x8 playing grid in screenshot pixel coordinates.\n"
+        '- orientation: "white" if rank 1 is at the bottom, "black" if rank 8 is at the bottom.\n'
+        '- side_to_move: "white" or "black" (whose turn it is right now).\n'
+        "- fen: exact FEN of the current position if you can read every piece, else empty string.\n"
+        "- moves: list of SAN moves visible in the move list in order, else [].\n"
+        'If there is no chess board visible, return {"found":false}.'
+    )
+    res = call_vision_model(settings, prompt_text=prompt, b64_jpeg=shot["b64_jpeg"], timeout=45.0)
+    if not res or not res.get("found"):
+        return None
+
+    try:
