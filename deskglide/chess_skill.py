@@ -166,3 +166,37 @@ def find_stockfish_path() -> str | None:
 
 
 def pick_best_move(board: chess.Board, *, time_limit: float = 0.6, depth: int = 3) -> chess.Move:
+    """Choose the best legal move using Stockfish if installed, otherwise fast built-in alpha-beta."""
+    legal = list(board.legal_moves)
+    if not legal:
+        raise ValueError("No legal moves available.")
+    if len(legal) == 1:
+        return legal[0]
+
+    sf = find_stockfish_path()
+    if sf:
+        try:
+            with chess.engine.SimpleEngine.popen_uci(sf) as engine:
+                res = engine.play(board, chess.engine.Limit(time=max(0.15, min(2.0, time_limit))))
+                if res.move and res.move in board.legal_moves:
+                    return res.move
+        except Exception:
+            pass
+
+    deadline = time.monotonic() + max(0.3, time_limit)
+    moves = sorted(legal, key=lambda m: _move_order_key(board, m), reverse=True)
+    best_move = moves[0]
+    best_score = -1000000
+
+    for move in moves:
+        board.push(move)
+        score = -_alphabeta(board, max(1, depth - 1), -1000000, -best_score, deadline)
+        board.pop()
+        if score > best_score:
+            best_score = score
+            best_move = move
+        if time.monotonic() >= deadline:
+            break
+    return best_move
+
+
