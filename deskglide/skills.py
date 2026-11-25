@@ -144,3 +144,15 @@ def verify_target_element(
         by_id = next((e for e in fresh_elements if e.get("id") == target_id), None)
         if by_id:
             name_l = str(by_id.get("name", "")).lower()
+            if not expected_l or expected_l in name_l or name_l in expected_l:
+                return by_id
+
+    if expected_l:
+        exact = next((e for e in fresh_elements if str(e.get("name", "")).lower() == expected_l), None)
+        if exact:
+            return exact
+        partial = next((e for e in fresh_elements if expected_l in str(e.get("name", "")).lower()), None)
+        if partial:
+            return partial
+
+    return None
