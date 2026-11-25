@@ -268,3 +268,37 @@ def parse_named_move(text: str, board: chess.Board) -> chess.Move | None:
         for m in board.legal_moves:
             if board.is_castling(m) and chess.square_file(m.to_square) == 2:
                 return m
+        return None
+
+    # Spoken piece + target square ("knight to f3", "queen takes d5") — check BEFORE bare square regex!
+    m_spoken = re.search(r"\b(knight|horse|bishop|rook|queen|king|pawn)\s+(?:to|takes|on|x|captures)\s+([a-h][1-8])\b", t)
+    if m_spoken:
+        ptype = _PIECE_WORDS[m_spoken.group(1)]
+        target_sq = chess.parse_square(m_spoken.group(2))
+        matches = [
+            mv for mv in board.legal_moves
+            if mv.to_square == target_sq and (p := board.piece_at(mv.from_square)) and p.piece_type == ptype
+        ]
+        # If the user explicitly named a piece, NEVER fall through and move a different piece!
+        return matches[0] if matches else None
+
+    # Direct SAN / UCI match inside text (including 5-char UCI promotion like e7e8q)
+    for tok in re.findall(r"\b(?:[a-h][1-8][a-h][1-8][nbrq]?|[NBRQK]?[a-h]?[1-8]?x?[a-h][1-8](?:=[NBRQ])?[+#]?|O-O-O|O-O)\b", text, re.IGNORECASE):
+        if len(tok) in (4, 5) and tok[0].lower() in "abcdefgh" and tok[1] in "12345678" and tok[2].lower() in "abcdefgh" and tok[3] in "12345678":
+            try:
+                m = chess.Move.from_uci(tok.lower())
+                if m in board.legal_moves:
+                    return m
+            except Exception:
+                pass
+        for cand in (tok, tok[0].upper() + tok[1:] if tok else tok):
+            try:
+                m = board.parse_san(cand)
+                if m in board.legal_moves:
+                    return m
+            except Exception:
+                continue
+
+    # Simple destination square ("move to e4", "play e4")
+    m_sq = re.search(r"\b(?:move|play|go|push)?\s*(?:to\s+)?([a-h][1-8])\b", t)
+    if m_sq:
