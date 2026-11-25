@@ -234,3 +234,37 @@ def is_chess_command(goal: str) -> bool:
 
 
 def is_self_play_command(goal: str) -> bool:
+    return bool(_SELF_PLAY_RE.search(goal or ""))
+
+
+def is_new_game_command(goal: str) -> bool:
+    return bool(_NEW_GAME_RE.search(goal or ""))
+
+
+def parse_named_move(text: str, board: chess.Board) -> chess.Move | None:
+    """Parse SAN, UCI, or spoken moves ('knight to f3', 'castle queenside', 'e4') against legal moves."""
+    t = (text or "").strip().lower()
+    if not t:
+        return None
+
+    # Castling
+    if "castle" in t or "o-o" in t or "0-0" in t:
+        want_queen = bool(re.search(r"\b(queen(?:side)?|long)\b|o-o-o|0-0-0", t))
+        want_king = bool(re.search(r"\b(king(?:side)?|short)\b", t)) or bool(re.search(r"(?<![o0-])(?:o-o|0-0)(?![o0-])", t))
+        if want_queen:
+            for m in board.legal_moves:
+                if board.is_castling(m) and chess.square_file(m.to_square) == 2:
+                    return m
+            return None
+        if want_king:
+            for m in board.legal_moves:
+                if board.is_castling(m) and chess.square_file(m.to_square) == 6:
+                    return m
+            return None
+        # Generic "castle" without side specified: prefer kingside, else queenside
+        for m in board.legal_moves:
+            if board.is_castling(m) and chess.square_file(m.to_square) == 6:
+                return m
+        for m in board.legal_moves:
+            if board.is_castling(m) and chess.square_file(m.to_square) == 2:
+                return m
