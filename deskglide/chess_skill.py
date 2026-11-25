@@ -302,3 +302,36 @@ def parse_named_move(text: str, board: chess.Board) -> chess.Move | None:
     # Simple destination square ("move to e4", "play e4")
     m_sq = re.search(r"\b(?:move|play|go|push)?\s*(?:to\s+)?([a-h][1-8])\b", t)
     if m_sq:
+        target_sq = chess.parse_square(m_sq.group(1))
+        pawn_moves = [mv for mv in board.legal_moves if mv.to_square == target_sq and (p := board.piece_at(mv.from_square)) and p.piece_type == chess.PAWN]
+        if len(pawn_moves) == 1:
+            return pawn_moves[0]
+        any_moves = [mv for mv in board.legal_moves if mv.to_square == target_sq]
+        if len(any_moves) == 1:
+            return any_moves[0]
+
+    return None
+
+
+# --- Move list reconstruction & square mapping ---
+
+_SAN_TOKEN_RE = re.compile(r"^(?:O-O-O|O-O|[NBRQK]?[a-h]?[1-8]?x?[a-h][1-8](?:=[NBRQ])?[+#]?)$")
+
+
+def reconstruct_board_from_moves(tokens: list[str]) -> tuple[chess.Board, int]:
+    """Rebuild a chess.Board from raw SAN tokens extracted from a game's move list."""
+    board = chess.Board()
+    played = 0
+    for raw in tokens:
+        t = raw.strip().replace("0-0-0", "O-O-O").replace("0-0", "O-O")
+        t = re.sub(r"^\d+\.+\s*", "", t).strip()
+        if not t or not _SAN_TOKEN_RE.match(t):
+            continue
+        try:
+            mv = board.parse_san(t)
+            board.push(mv)
+            played += 1
+        except Exception:
+            break
+    return board, played
+
