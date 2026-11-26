@@ -27,3 +27,10 @@ def test_chess_intent_detection() -> None:
 def test_named_move_parsing() -> None:
     b = chess.Board()
     assert b.san(parse_named_move("knight to f3", b)) == "Nf3"
+    assert b.san(parse_named_move("pawn to e4", b)) == "e4"
+    assert b.san(parse_named_move("play e4", b)) == "e4"
+    assert b.san(parse_named_move("g1f3", b)) == "Nf3"
+
+    # Castling test
+    cb = chess.Board("r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R w KQkq - 0 1")
+    assert cb.san(parse_named_move("castle", cb)) == "O-O"
