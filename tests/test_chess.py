@@ -12,3 +12,10 @@ from deskglide.chess_skill import (
     pick_best_move,
     reconstruct_board_from_moves,
     square_to_screen,
+)
+
+
+def test_chess_intent_detection() -> None:
+    assert is_chess_command("play chess and win") is True
+    assert is_self_play_command("play chess and win") is True
+    assert is_chess_command("knight to f3") is True
