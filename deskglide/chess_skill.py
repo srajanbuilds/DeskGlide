@@ -437,3 +437,37 @@ def detect_board_with_vision(settings: Settings, shot: dict[str, Any]) -> dict[s
         board = chess.Board()
         board.turn = side_to_move
 
+    return {
+        "bbox": (x1, y1, x2, y2),
+        "orientation": orientation,
+        "board": board,
+        "our_color": chess.BLACK if orientation == "black" else chess.WHITE,
+        "source": "moves" if raw_moves else "fen",
+    }
+
+
+def read_game_state(settings: Settings, shot: dict[str, Any] | None = None) -> dict[str, Any] | None:
+    """Read current board state, combining vision bbox/orientation with UIA move-list reconstruction."""
+    shot = shot or capture_screen(
+        blocked_apps=settings.blocked_apps,
+        shared_app=settings.shared_app,
+        max_width=settings.screenshot_max_width,
+        quality=settings.screenshot_quality,
+    )
+    info = detect_board_with_vision(settings, shot)
+    if not info:
+        return None
+
+    # Refine board position from real UI Automation move list if exposed
+    try:
+        elems = read_ui_elements(max_elements=140, max_depth=9)
+        uia_tokens = extract_san_tokens_from_uia(elems)
+        if uia_tokens:
+            uia_board, played = reconstruct_board_from_moves(uia_tokens)
+            if played >= len(info["board"].move_stack):
+                info["board"] = uia_board
+                info["source"] = "uia_moves"
+    except Exception:
+        pass
+    info["shot"] = shot
+    return info
