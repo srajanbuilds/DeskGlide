@@ -41,3 +41,11 @@ def test_move_list_and_uia_reconstruction() -> None:
     uia = [
         {"name": "1."},
         {"name": "e4"},
+        {"name": "e5"},
+        {"name": "New Game"},
+        {"name": "2. Nf3"},
+        {"name": "Nc6"},
+    ]
+    tokens = extract_san_tokens_from_uia(uia)
+    assert tokens == ["e4", "e5", "Nf3", "Nc6"]
+    board, count = reconstruct_board_from_moves(tokens)
