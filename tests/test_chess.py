@@ -56,3 +56,10 @@ def test_move_list_and_uia_reconstruction() -> None:
 
 def test_square_coordinate_mapping_both_orientations() -> None:
     bbox = (100, 200, 900, 1000)  # 800x800 => 100px per square
+    # White orientation: a1 bottom-left, h8 top-right
+    assert square_to_screen(chess.A1, bbox, "white") == (150, 950)
+    assert square_to_screen(chess.H8, bbox, "white") == (850, 250)
+    # Black orientation: h8 bottom-left, a1 top-right
+    assert square_to_screen(chess.H8, bbox, "black") == (150, 950)
+    assert square_to_screen(chess.A1, bbox, "black") == (850, 250)
+
