@@ -49,3 +49,10 @@ def test_move_list_and_uia_reconstruction() -> None:
     tokens = extract_san_tokens_from_uia(uia)
     assert tokens == ["e4", "e5", "Nf3", "Nc6"]
     board, count = reconstruct_board_from_moves(tokens)
+    assert count == 4
+    assert board.turn == chess.WHITE
+    assert board.piece_at(chess.F3).piece_type == chess.KNIGHT
+
+
+def test_square_coordinate_mapping_both_orientations() -> None:
+    bbox = (100, 200, 900, 1000)  # 800x800 => 100px per square
