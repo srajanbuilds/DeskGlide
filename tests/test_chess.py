@@ -34,3 +34,10 @@ def test_named_move_parsing() -> None:
     # Castling test
     cb = chess.Board("r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R w KQkq - 0 1")
     assert cb.san(parse_named_move("castle", cb)) == "O-O"
+    assert cb.san(parse_named_move("castle queenside", cb)) == "O-O-O"
+
+
+def test_move_list_and_uia_reconstruction() -> None:
+    uia = [
+        {"name": "1."},
+        {"name": "e4"},
