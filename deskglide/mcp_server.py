@@ -50,3 +50,29 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "focus_window",
+        "description": "Bring a window to the front by title/process substring.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"query": {"type": "string"}},
+            "required": ["query"],
+        },
+    },
+    {
+        "name": "click",
+        "description": "Click at screen pixel coordinates.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "x": {"type": "integer"},
+                "y": {"type": "integer"},
+                "button": {"type": "string", "enum": ["left", "right", "middle"], "default": "left"},
+                "clicks": {"type": "integer", "default": 1},
+            },
+            "required": ["x", "y"],
+        },
+    },
+    {
+        "name": "type_text",
+        "description": "Type Unicode text into the focused control (never types card numbers or into password fields).",
+        "inputSchema": {
+            "type": "object",
