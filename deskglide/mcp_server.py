@@ -24,3 +24,29 @@ from deskglide.win32_core import (
     get_foreground_window_info,
     list_visible_windows,
     open_target,
+    press_hotkey,
+    press_key,
+    scroll_at,
+    type_text,
+)
+
+MCP_PROTOCOL_VERSION = "2024-11-05"
+
+TOOLS: list[dict[str, Any]] = [
+    {
+        "name": "screenshot",
+        "description": "Capture the Windows desktop as a base64 JPEG (respects privacy blocklist & single-app sharing).",
+        "inputSchema": {"type": "object", "properties": {"max_width": {"type": "integer", "default": 1280}}},
+    },
+    {
+        "name": "list_windows",
+        "description": "List visible top-level Windows applications with titles, PIDs, rectangles, and elevation status.",
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "ui_elements",
+        "description": "Read interactive UI Automation elements from the foreground window (or given hwnd).",
+        "inputSchema": {"type": "object", "properties": {"hwnd": {"type": "integer"}}},
+    },
+    {
+        "name": "focus_window",
