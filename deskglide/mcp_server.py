@@ -102,3 +102,30 @@ TOOLS: list[dict[str, Any]] = [
             "properties": {"x": {"type": "integer"}, "y": {"type": "integer"}, "dy": {"type": "integer", "default": -4}, "dx": {"type": "integer", "default": 0}},
             "required": ["x", "y"],
         },
+    },
+    {
+        "name": "drag",
+        "description": "Drag the mouse from (x1, y1) to (x2, y2).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"x1": {"type": "integer"}, "y1": {"type": "integer"}, "x2": {"type": "integer"}, "y2": {"type": "integer"}},
+            "required": ["x1", "y1", "x2", "y2"],
+        },
+    },
+    {
+        "name": "open_app",
+        "description": "Launch an app, URL, or ms-settings: URI.",
+        "inputSchema": {"type": "object", "properties": {"target": {"type": "string"}}, "required": ["target"]},
+    },
+    {
+        "name": "annotate",
+        "description": "Draw a temporary highlight box with a label on screen.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "x": {"type": "integer"},
+                "y": {"type": "integer"},
+                "w": {"type": "integer", "default": 160},
+                "h": {"type": "integer", "default": 48},
+                "label": {"type": "string", "default": ""},
+            },
