@@ -76,3 +76,29 @@ TOOLS: list[dict[str, Any]] = [
         "description": "Type Unicode text into the focused control (never types card numbers or into password fields).",
         "inputSchema": {
             "type": "object",
+            "properties": {
+                "text": {"type": "string"},
+                "replace": {"type": "boolean", "default": False},
+                "press_enter": {"type": "boolean", "default": False},
+            },
+            "required": ["text"],
+        },
+    },
+    {
+        "name": "press_key",
+        "description": "Press a single keyboard key (e.g. enter, tab, escape).",
+        "inputSchema": {"type": "object", "properties": {"key": {"type": "string"}}, "required": ["key"]},
+    },
+    {
+        "name": "hotkey",
+        "description": "Press a keyboard shortcut (e.g. ctrl+s, alt+tab).",
+        "inputSchema": {"type": "object", "properties": {"keys": {"type": "string"}}, "required": ["keys"]},
+    },
+    {
+        "name": "scroll",
+        "description": "Scroll vertically/horizontally at screen coordinates.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"x": {"type": "integer"}, "y": {"type": "integer"}, "dy": {"type": "integer", "default": -4}, "dx": {"type": "integer", "default": 0}},
+            "required": ["x", "y"],
+        },
