@@ -63,3 +63,11 @@ def test_square_coordinate_mapping_both_orientations() -> None:
     assert square_to_screen(chess.H8, bbox, "black") == (150, 950)
     assert square_to_screen(chess.A1, bbox, "black") == (850, 250)
 
+
+def test_engine_finds_mate_in_one_and_legal_move() -> None:
+    # Scholar's mate in 1: Qxf7#
+    b = chess.Board("r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4")
+    mv = pick_best_move(b, time_limit=0.8, depth=2)
+    assert mv in b.legal_moves
+    b.push(mv)
+    assert b.is_checkmate() is True
