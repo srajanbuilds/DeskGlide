@@ -155,3 +155,29 @@ def dispatch_tool(
         return {
             "content": [
                 {"type": "image", "data": shot["b64_jpeg"], "mimeType": "image/jpeg"},
+                {
+                    "type": "text",
+                    "text": json.dumps(
+                        {
+                            "width": shot["width"],
+                            "height": shot["height"],
+                            "screen_width": shot["screen_width"],
+                            "screen_height": shot["screen_height"],
+                            "scale": shot["scale"],
+                            "redacted_windows": shot["redacted_windows"],
+                        }
+                    ),
+                },
+            ]
+        }
+
+    if name == "list_windows":
+        return {"content": [{"type": "text", "text": json.dumps([w.to_dict() for w in list_visible_windows()])}]}
+
+    if name == "ui_elements":
+        elems = read_ui_elements(args.get("hwnd"), max_elements=80)
+        return {"content": [{"type": "text", "text": json.dumps(elems)}]}
+
+    if name == "focus_window":
+        win = focus_window(str(args["query"]))
+        return {"content": [{"type": "text", "text": f"Focused {win.title}" if win else "Window not found."}]}
