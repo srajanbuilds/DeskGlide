@@ -129,3 +129,29 @@ TOOLS: list[dict[str, Any]] = [
                 "h": {"type": "integer", "default": 48},
                 "label": {"type": "string", "default": ""},
             },
+            "required": ["x", "y"],
+        },
+    },
+]
+
+
+def dispatch_tool(
+    name: str,
+    args: dict[str, Any],
+    settings: Settings,
+    overlay: ScreenOverlay | None = None,
+) -> dict[str, Any]:
+    fg = get_foreground_window_info()
+    fg_title = fg.title if fg else ""
+    fg_elev = fg.elevated if fg else False
+
+    if name == "screenshot":
+        shot = capture_screen(
+            blocked_apps=settings.blocked_apps,
+            shared_app=settings.shared_app,
+            max_width=int(args.get("max_width", settings.screenshot_max_width)),
+            quality=settings.screenshot_quality,
+        )
+        return {
+            "content": [
+                {"type": "image", "data": shot["b64_jpeg"], "mimeType": "image/jpeg"},
