@@ -181,3 +181,29 @@ def dispatch_tool(
     if name == "focus_window":
         win = focus_window(str(args["query"]))
         return {"content": [{"type": "text", "text": f"Focused {win.title}" if win else "Window not found."}]}
+
+    if name == "click":
+        guard = evaluate_action({"action": "click"}, foreground_title=fg_title, foreground_elevated=fg_elev, confirm_risky=False)
+        if not guard.allowed:
+            return {"isError": True, "content": [{"type": "text", "text": guard.blocked_reason}]}
+        x, y = int(args["x"]), int(args["y"])
+        btn = str(args.get("button", "left"))
+        clicks = int(args.get("clicks", 1))
+        if overlay:
+            overlay.show_pointer_pulse(x, y, "MCP click", duration=0.7)
+        click_at(x, y, button=btn, clicks=clicks, glide=settings.glide_cursor)
+        return {"content": [{"type": "text", "text": f"Clicked ({x}, {y}) [{btn} x{clicks}]"}]}
+
+    if name == "type_text":
+        text = str(args["text"])
+        guard = evaluate_action({"action": "type", "text": text}, foreground_title=fg_title, foreground_elevated=fg_elev, confirm_risky=False)
+        if not guard.allowed:
+            return {"isError": True, "content": [{"type": "text", "text": guard.blocked_reason}]}
+        type_text(text, replace=bool(args.get("replace", False)), press_enter=bool(args.get("press_enter", False)))
+        return {"content": [{"type": "text", "text": f"Typed {len(text)} chars"}]}
+
+    if name == "press_key":
+        ok = press_key(str(args["key"]))
+        return {"isError": not ok, "content": [{"type": "text", "text": f"Pressed {args['key']}" if ok else f"Unknown key: {args['key']}"}]}
+
+    if name == "hotkey":
