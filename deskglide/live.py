@@ -28,3 +28,18 @@ class LiveSession:
         *,
         on_event: Callable[[dict[str, Any]], None],
         on_command: Callable[[str], None],
+    ) -> None:
+        self.settings = settings
+        self.on_event = on_event
+        self.on_command = on_command
+        self.active = False
+        self.muted = False
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    def start(self) -> None:
+        if self.active:
+            return
+        api_key = get_api_key("gemini")
+        if not api_key:
+            self.on_event(
