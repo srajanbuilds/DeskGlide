@@ -13,3 +13,18 @@ from typing import Any
 from deskglide.config import Settings, get_api_key
 from deskglide.screen import capture_screen
 
+LIVE_WS_BASE = (
+    "wss://generativelanguage.googleapis.com/ws/"
+    "google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
+)
+
+
+class LiveSession:
+    """Streams mic audio & screen frames to Gemini Live and forwards spoken instructions to the agent."""
+
+    def __init__(
+        self,
+        settings: Settings,
+        *,
+        on_event: Callable[[dict[str, Any]], None],
+        on_command: Callable[[str], None],
