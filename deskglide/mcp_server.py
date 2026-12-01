@@ -312,3 +312,29 @@ class McpHttpServer:
             def _send_json(self, code: int, obj: dict[str, Any]) -> None:
                 raw = json.dumps(obj).encode("utf-8")
                 self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+            def do_POST(self) -> None:
+                if self.path not in ("/mcp", "/"):
+                    self._send_json(404, {"error": "Not found"})
+                    return
+                # Refuse cross-origin browser requests
+                if self.headers.get("Origin"):
+                    self._send_json(403, {"error": "Browser origins are rejected."})
+                    return
+                auth = self.headers.get("Authorization", "")
+                expected = f"Bearer {owner.token}"
+                if not hmac.compare_digest(auth, expected):
+                    self._send_json(401, {"error": "Unauthorized"})
+                    return
+                try:
+                    length = int(self.headers.get("Content-Length", "0") or 0)
+                except ValueError:
+                    self._send_json(400, {"error": "Invalid Content-Length"})
+                    return
+                if length <= 0 or length > 2_000_000:
+                    self._send_json(400, {"error": "Invalid body length"})
+                    return
