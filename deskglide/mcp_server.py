@@ -260,3 +260,29 @@ def handle_jsonrpc(
         try:
             res = dispatch_tool(tname, targs, settings, overlay=overlay)
             return {"jsonrpc": "2.0", "id": req_id, "result": res}
+        except Exception as exc:
+            return {"jsonrpc": "2.0", "id": req_id, "result": {"isError": True, "content": [{"type": "text", "text": str(exc)}]}}
+    if req_id is None:
+        return None
+    return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32601, "message": f"Method not found: {method}"}}
+
+
+def run_stdio_server() -> None:
+    enable_dpi_awareness()
+    settings = load_settings()
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            req = json.loads(line)
+        except Exception:
+            continue
+        resp = handle_jsonrpc(req, settings, overlay=None)
+        if resp is not None:
+            sys.stdout.write(json.dumps(resp) + "\n")
+            sys.stdout.flush()
+
+
+class McpHttpServer:
+    """Loopback-only HTTP MCP server requiring Bearer token and rejecting browser Origins."""
