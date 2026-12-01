@@ -207,3 +207,29 @@ def dispatch_tool(
         return {"isError": not ok, "content": [{"type": "text", "text": f"Pressed {args['key']}" if ok else f"Unknown key: {args['key']}"}]}
 
     if name == "hotkey":
+        ok = press_hotkey(str(args["keys"]))
+        return {"isError": not ok, "content": [{"type": "text", "text": f"Pressed {args['keys']}" if ok else f"Unknown hotkey: {args['keys']}"}]}
+
+    if name == "scroll":
+        scroll_at(int(args["x"]), int(args["y"]), dy=int(args.get("dy", -4)), dx=int(args.get("dx", 0)))
+        return {"content": [{"type": "text", "text": "Scrolled"}]}
+
+    if name == "drag":
+        drag_between(int(args["x1"]), int(args["y1"]), int(args["x2"]), int(args["y2"]), glide=settings.glide_cursor)
+        return {"content": [{"type": "text", "text": "Dragged"}]}
+
+    if name == "open_app":
+        msg = open_target(resolve_app_target(str(args["target"])))
+        return {"content": [{"type": "text", "text": msg}]}
+
+    if name == "annotate":
+        if overlay:
+            overlay.show_box(int(args["x"]), int(args["y"]), int(args.get("w", 160)), int(args.get("h", 48)), str(args.get("label", "")), duration=3.0)
+            return {"content": [{"type": "text", "text": "Annotation displayed."}]}
+        return {"content": [{"type": "text", "text": "Overlay not active in headless stdio mode."}]}
+
+    return {"isError": True, "content": [{"type": "text", "text": f"Unknown tool: {name}"}]}
+
+
+def handle_jsonrpc(
+    req: dict[str, Any],
