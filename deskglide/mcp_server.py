@@ -286,3 +286,29 @@ def run_stdio_server() -> None:
 
 class McpHttpServer:
     """Loopback-only HTTP MCP server requiring Bearer token and rejecting browser Origins."""
+
+    def __init__(
+        self,
+        *,
+        port: int,
+        token: str,
+        get_settings: Callable[[], Settings],
+        overlay: ScreenOverlay | None = None,
+    ) -> None:
+        self.port = int(port)
+        self.token = token
+        self.get_settings = get_settings
+        self.overlay = overlay
+        self._server: ThreadingHTTPServer | None = None
+        self._thread: threading.Thread | None = None
+
+    def start(self) -> None:
+        owner = self
+
+        class _Handler(BaseHTTPRequestHandler):
+            def log_message(self, _fmt: str, *_args: Any) -> None:
+                return
+
+            def _send_json(self, code: int, obj: dict[str, Any]) -> None:
+                raw = json.dumps(obj).encode("utf-8")
+                self.send_response(code)
