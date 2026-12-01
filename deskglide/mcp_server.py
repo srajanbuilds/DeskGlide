@@ -338,3 +338,30 @@ class McpHttpServer:
                 if length <= 0 or length > 2_000_000:
                     self._send_json(400, {"error": "Invalid body length"})
                     return
+                try:
+                    req = json.loads(self.rfile.read(length).decode("utf-8"))
+                except Exception:
+                    self._send_json(400, {"error": "Invalid JSON"})
+                    return
+                if not isinstance(req, dict):
+                    self._send_json(400, {"error": "JSON-RPC payload must be an object"})
+                    return
+                resp = handle_jsonrpc(req, owner.get_settings(), overlay=owner.overlay)
+                if resp is None:
+                    self.send_response(204)
+                    self.end_headers()
+                    return
+                self._send_json(200, resp)
+
+        self._server = ThreadingHTTPServer(("127.0.0.1", self.port), _Handler)
+        self._thread = threading.Thread(target=self._server.serve_forever, name="DeskGlideMCP", daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        if self._server:
+            try:
+                self._server.shutdown()
+                self._server.server_close()
+            except Exception:
+                pass
+            self._server = None
