@@ -233,3 +233,30 @@ def dispatch_tool(
 
 def handle_jsonrpc(
     req: dict[str, Any],
+    settings: Settings,
+    overlay: ScreenOverlay | None = None,
+) -> dict[str, Any] | None:
+    req_id = req.get("id")
+    method = req.get("method", "")
+    params = req.get("params") or {}
+
+    if method == "notifications/initialized":
+        return None
+    if method == "initialize":
+        return {
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "result": {
+                "protocolVersion": MCP_PROTOCOL_VERSION,
+                "capabilities": {"tools": {}},
+                "serverInfo": {"name": "deskglide", "version": __version__},
+            },
+        }
+    if method == "tools/list":
+        return {"jsonrpc": "2.0", "id": req_id, "result": {"tools": TOOLS}}
+    if method == "tools/call":
+        tname = str(params.get("name", ""))
+        targs = params.get("arguments") or {}
+        try:
+            res = dispatch_tool(tname, targs, settings, overlay=overlay)
+            return {"jsonrpc": "2.0", "id": req_id, "result": res}
