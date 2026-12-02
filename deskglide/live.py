@@ -73,3 +73,18 @@ class LiveSession:
             self.on_event({"type": "live_state", "active": False})
 
     async def _session_loop(self, api_key: str) -> None:
+        import sounddevice as sd
+        import websockets
+
+        url = f"{LIVE_WS_BASE}?key={api_key}"
+        model = self.settings.live_model or "gemini-3.1-flash-live-preview"
+
+        async with websockets.connect(url, max_size=8 * 1024 * 1024) as ws:
+            setup = {
+                "setup": {
+                    "model": f"models/{model}",
+                    "generationConfig": {
+                        "responseModalities": ["TEXT"],
+                    },
+                    "systemInstruction": {
+                        "parts": [
