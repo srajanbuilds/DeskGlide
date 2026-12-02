@@ -43,3 +43,18 @@ class LiveSession:
         api_key = get_api_key("gemini")
         if not api_key:
             self.on_event(
+                {
+                    "type": "error",
+                    "message": "Live mode requires a Google Gemini API key (free at aistudio.google.com/apikey).",
+                }
+            )
+            return
+        self._stop.clear()
+        self.active = True
+        self._thread = threading.Thread(target=self._run_thread, args=(api_key,), daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        self.active = False
+        self.on_event({"type": "live_state", "active": False})
