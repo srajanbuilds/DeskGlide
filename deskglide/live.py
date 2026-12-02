@@ -58,3 +58,18 @@ class LiveSession:
         self._stop.set()
         self.active = False
         self.on_event({"type": "live_state", "active": False})
+
+    def set_muted(self, muted: bool) -> None:
+        self.muted = bool(muted)
+        self.on_event({"type": "live_state", "active": self.active, "muted": self.muted})
+
+    def _run_thread(self, api_key: str) -> None:
+        try:
+            asyncio.run(self._session_loop(api_key))
+        except Exception as exc:
+            self.on_event({"type": "error", "message": f"Live session ended: {exc}"})
+        finally:
+            self.active = False
+            self.on_event({"type": "live_state", "active": False})
+
+    async def _session_loop(self, api_key: str) -> None:
