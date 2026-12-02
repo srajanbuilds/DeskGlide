@@ -104,3 +104,18 @@ class LiveSession:
                                     "name": "run_desktop_task",
                                     "description": "Execute a task on the user's Windows desktop.",
                                     "parameters": {
+                                        "type": "OBJECT",
+                                        "properties": {
+                                            "goal": {
+                                                "type": "STRING",
+                                                "description": "Clear instruction for the desktop agent to execute.",
+                                            }
+                                        },
+                                        "required": ["goal"],
+                                    },
+                                }
+                            ]
+                        }
+                    ],
+                }
+            }
