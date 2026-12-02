@@ -88,3 +88,19 @@ class LiveSession:
                     },
                     "systemInstruction": {
                         "parts": [
+                            {
+                                "text": (
+                                    "You are DeskGlide Live, watching the user's Windows screen and listening to their voice. "
+                                    "Reply concisely in the user's language (English, Hindi, or Hinglish). "
+                                    "When the user asks you to perform a desktop action, call `run_desktop_task` with a clear goal."
+                                )
+                            }
+                        ]
+                    },
+                    "tools": [
+                        {
+                            "functionDeclarations": [
+                                {
+                                    "name": "run_desktop_task",
+                                    "description": "Execute a task on the user's Windows desktop.",
+                                    "parameters": {
