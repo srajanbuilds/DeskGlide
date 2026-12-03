@@ -119,3 +119,18 @@ class LiveSession:
                     ],
                 }
             }
+            await ws.send(json.dumps(setup))
+            self.on_event({"type": "live_state", "active": True, "muted": self.muted})
+
+            loop = asyncio.get_running_loop()
+            audio_q: asyncio.Queue[bytes] = asyncio.Queue(maxsize=40)
+
+            def _mic_cb(indata: Any, _frames: int, _t: Any, _status: Any) -> None:
+                if self.muted or self._stop.is_set():
+                    return
+                pcm = bytes(indata)
+                try:
+                    loop.call_soon_threadsafe(audio_q.put_nowait, pcm)
+                except asyncio.QueueFull:
+                    pass
+
