@@ -134,3 +134,18 @@ class LiveSession:
                 except asyncio.QueueFull:
                     pass
 
+            stream = sd.RawInputStream(samplerate=16000, channels=1, dtype="int16", blocksize=1600, callback=_mic_cb)
+            stream.start()
+
+            async def _send_audio() -> None:
+                while not self._stop.is_set():
+                    try:
+                        pcm = await asyncio.wait_for(audio_q.get(), timeout=0.25)
+                    except asyncio.TimeoutError:
+                        continue
+                    msg = {
+                        "realtimeInput": {
+                            "mediaChunks": [
+                                {"mimeType": "audio/pcm;rate=16000", "data": base64.b64encode(pcm).decode("ascii")}
+                            ]
+                        }
