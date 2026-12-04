@@ -194,3 +194,19 @@ class LiveSession:
                         if fn.get("name") == "run_desktop_task":
                             goal = str((fn.get("args") or {}).get("goal", "")).strip()
                             if goal:
+                                self.on_command(goal)
+                            responses.append(
+                                {
+                                    "id": fn.get("id", ""),
+                                    "name": "run_desktop_task",
+                                    "response": {"status": "started", "goal": goal},
+                                }
+                            )
+                    if responses:
+                        await ws.send(json.dumps({"toolResponse": {"functionResponses": responses}}))
+
+            try:
+                await asyncio.gather(_send_audio(), _send_screen(), _recv())
+            finally:
+                stream.stop()
+                stream.close()
