@@ -164,3 +164,18 @@ class LiveSession:
                                 max_width=960,
                                 quality=60,
                             )
+                            await ws.send(
+                                json.dumps(
+                                    {
+                                        "realtimeInput": {
+                                            "mediaChunks": [{"mimeType": "image/jpeg", "data": shot["b64_jpeg"]}]
+                                        }
+                                    }
+                                )
+                            )
+                        except Exception:
+                            pass
+                    await asyncio.sleep(0.3)
+
+            async def _recv() -> None:
+                while not self._stop.is_set():
