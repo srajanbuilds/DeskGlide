@@ -179,3 +179,18 @@ class LiveSession:
 
             async def _recv() -> None:
                 while not self._stop.is_set():
+                    try:
+                        raw = await asyncio.wait_for(ws.recv(), timeout=0.5)
+                    except asyncio.TimeoutError:
+                        continue
+                    data = json.loads(raw)
+                    sc = data.get("serverContent") or {}
+                    for part in (sc.get("modelTurn") or {}).get("parts", []):
+                        if part.get("text"):
+                            self.on_event({"type": "live_text", "text": part["text"]})
+                    tc = data.get("toolCall") or {}
+                    responses = []
+                    for fn in tc.get("functionCalls", []):
+                        if fn.get("name") == "run_desktop_task":
+                            goal = str((fn.get("args") or {}).get("goal", "")).strip()
+                            if goal:
