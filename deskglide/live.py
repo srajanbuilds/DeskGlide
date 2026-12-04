@@ -149,3 +149,18 @@ class LiveSession:
                                 {"mimeType": "audio/pcm;rate=16000", "data": base64.b64encode(pcm).decode("ascii")}
                             ]
                         }
+                    }
+                    await ws.send(json.dumps(msg))
+
+            async def _send_screen() -> None:
+                last = 0.0
+                while not self._stop.is_set():
+                    if time.monotonic() - last >= 2.0:
+                        last = time.monotonic()
+                        try:
+                            shot = capture_screen(
+                                blocked_apps=self.settings.blocked_apps,
+                                shared_app=self.settings.shared_app,
+                                max_width=960,
+                                quality=60,
+                            )
