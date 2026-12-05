@@ -12,3 +12,17 @@ from typing import Any
 import numpy as np
 
 from deskglide.config import PROVIDER_PRESETS, Settings, get_api_key
+from deskglide.providers import _safe_json, get_http_client
+
+SAMPLE_RATE = 16000
+
+
+class VoiceRecorder:
+    """Thread-safe push-to-talk audio recorder capturing 16 kHz mono PCM WAV."""
+
+    def __init__(self, sample_rate: int = SAMPLE_RATE) -> None:
+        self.sample_rate = sample_rate
+        self._frames: list[np.ndarray] = []
+        self._stream: Any = None
+        self._lock = threading.Lock()
+        self.recording = False
