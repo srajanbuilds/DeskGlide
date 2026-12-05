@@ -40,3 +40,18 @@ class VoiceRecorder:
                     self._frames.append(indata.copy())
 
                 self._stream = sd.InputStream(
+                    samplerate=self.sample_rate,
+                    channels=1,
+                    dtype="int16",
+                    callback=_cb,
+                )
+                self._stream.start()
+                self.recording = True
+                return True
+            except Exception:
+                self._stream = None
+                self.recording = False
+                return False
+
+    def stop_wav(self) -> bytes:
+        with self._lock:
