@@ -69,3 +69,17 @@ class VoiceRecorder:
                 stream.close()
             except Exception:
                 pass
+
+        if not frames:
+            return b""
+        audio = np.concatenate(frames, axis=0)
+        # Skip ultra-short accidental taps (<0.2s)
+        if len(audio) < int(self.sample_rate * 0.2):
+            return b""
+
+        buf = io.BytesIO()
+        with wave.open(buf, "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(self.sample_rate)
+            wf.writeframes(audio.tobytes())
