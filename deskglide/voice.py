@@ -55,3 +55,17 @@ class VoiceRecorder:
 
     def stop_wav(self) -> bytes:
         with self._lock:
+            if not self.recording:
+                return b""
+            self.recording = False
+            stream = self._stream
+            self._stream = None
+            frames = self._frames
+            self._frames = []
+
+        if stream is not None:
+            try:
+                stream.stop()
+                stream.close()
+            except Exception:
+                pass
