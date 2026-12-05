@@ -26,3 +26,17 @@ class VoiceRecorder:
         self._stream: Any = None
         self._lock = threading.Lock()
         self.recording = False
+
+    def start(self) -> bool:
+        with self._lock:
+            if self.recording:
+                return True
+            try:
+                import sounddevice as sd
+
+                self._frames = []
+
+                def _cb(indata: np.ndarray, _frames: int, _time: Any, _status: Any) -> None:
+                    self._frames.append(indata.copy())
+
+                self._stream = sd.InputStream(
