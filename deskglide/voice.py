@@ -83,3 +83,18 @@ class VoiceRecorder:
             wf.setsampwidth(2)
             wf.setframerate(self.sample_rate)
             wf.writeframes(audio.tobytes())
+        return buf.getvalue()
+
+
+def transcribe_wav(wav_bytes: bytes, settings: Settings) -> str:
+    """Transcribe WAV audio via local whisper-server or the selected cloud AI provider."""
+    if not wav_bytes or settings.stt_mode == "off":
+        return ""
+
+    if settings.stt_mode == "local_whisper":
+        url = settings.whisper_url.rstrip("/") + "/audio/transcriptions"
+        resp = get_http_client(timeout=25.0).post(
+            url,
+            files={"file": ("voice.wav", wav_bytes, "audio/wav")},
+            data={"model": "whisper-1", "response_format": "json"},
+        )
