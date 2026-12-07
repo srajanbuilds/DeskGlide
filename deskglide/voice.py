@@ -98,3 +98,17 @@ def transcribe_wav(wav_bytes: bytes, settings: Settings) -> str:
             files={"file": ("voice.wav", wav_bytes, "audio/wav")},
             data={"model": "whisper-1", "response_format": "json"},
         )
+        if resp.status_code >= 400:
+            raise RuntimeError(f"Local Whisper error ({resp.status_code}): {resp.text[:200]}")
+        return str(_safe_json(resp, "Local Whisper").get("text", "")).strip()
+
+    provider = settings.provider
+    preset = PROVIDER_PRESETS.get(provider, {})
+    api_key = get_api_key(provider)
+    if not api_key:
+        # Fallback: try Gemini key if available for STT
+        gemini_key = get_api_key("gemini")
+        if gemini_key:
+            provider = "gemini"
+            preset = PROVIDER_PRESETS["gemini"]
+            api_key = gemini_key
