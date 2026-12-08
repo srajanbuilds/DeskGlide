@@ -140,3 +140,18 @@ def transcribe_wav(wav_bytes: bytes, settings: Settings) -> str:
         data = _safe_json(resp, "Gemini STT")
         cands = data.get("candidates")
         text = ""
+        if isinstance(cands, list) and cands and isinstance(cands[0], dict):
+            parts_list = (cands[0].get("content") or {}).get("parts")
+            if isinstance(parts_list, list) and parts_list and isinstance(parts_list[0], dict):
+                text = str(parts_list[0].get("text") or "")
+        return text.strip()
+
+    # OpenAI / Groq Whisper transcription
+    base_url = (settings.custom_base_url or preset.get("base_url", "https://api.openai.com/v1")).rstrip("/")
+    stt_model = preset.get("stt_model", "gpt-4o-mini-transcribe")
+    url = f"{base_url}/audio/transcriptions"
+    resp = get_http_client(timeout=25.0).post(
+        url,
+        headers={"Authorization": f"Bearer {api_key}"},
+        files={"file": ("voice.wav", wav_bytes, "audio/wav")},
+        data={"model": stt_model},
