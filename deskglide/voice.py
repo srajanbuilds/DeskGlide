@@ -155,3 +155,17 @@ def transcribe_wav(wav_bytes: bytes, settings: Settings) -> str:
         headers={"Authorization": f"Bearer {api_key}"},
         files={"file": ("voice.wav", wav_bytes, "audio/wav")},
         data={"model": stt_model},
+    )
+    if resp.status_code >= 400:
+        raise RuntimeError(f"STT error ({resp.status_code}): {resp.text[:200]}")
+    return str(_safe_json(resp, "STT").get("text", "")).strip()
+
+
+_tts_lock = threading.Lock()
+
+
+def speak_async(text: str) -> None:
+    """Speak short status text via built-in Windows System.Speech using an env var (zero command injection)."""
+    import os
+
+    clean = (text or "").strip()[:280]
