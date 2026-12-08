@@ -126,3 +126,17 @@ def transcribe_wav(wav_bytes: bytes, settings: Settings) -> str:
                     "role": "user",
                     "parts": [
                         {
+                            "text": "Transcribe this voice command exactly as spoken, in its original language (English, Hindi, or Hinglish). Reply with the transcribed words only. If there is no speech, reply empty."
+                        },
+                        {"inline_data": {"mime_type": "audio/wav", "data": b64}},
+                    ],
+                }
+            ],
+            "generationConfig": {"temperature": 0.0, "maxOutputTokens": 200},
+        }
+        resp = get_http_client(timeout=25.0).post(url, headers={"x-goog-api-key": api_key}, json=payload)
+        if resp.status_code >= 400:
+            raise RuntimeError(f"Gemini STT error ({resp.status_code}): {resp.text[:200]}")
+        data = _safe_json(resp, "Gemini STT")
+        cands = data.get("candidates")
+        text = ""
