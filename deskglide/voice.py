@@ -112,3 +112,17 @@ def transcribe_wav(wav_bytes: bytes, settings: Settings) -> str:
             provider = "gemini"
             preset = PROVIDER_PRESETS["gemini"]
             api_key = gemini_key
+        else:
+            raise RuntimeError("No API key available for speech transcription.")
+
+    if preset.get("kind") == "gemini":
+        model = settings.model if provider == settings.provider and settings.model else "gemini-flash-lite-latest"
+        base_url = preset["base_url"].rstrip("/")
+        url = f"{base_url}/models/{model}:generateContent"
+        b64 = base64.b64encode(wav_bytes).decode("ascii")
+        payload = {
+            "contents": [
+                {
+                    "role": "user",
+                    "parts": [
+                        {
