@@ -183,3 +183,18 @@ def speak_async(text: str) -> None:
                 "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
                 "$s.Rate = 1; "
                 "$s.Speak($env:DESKGLIDE_TTS)"
+            )
+            subprocess.run(
+                ["powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", ps],
+                env=env,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                creationflags=0x08000000,  # CREATE_NO_WINDOW
+                timeout=15,
+            )
+        except Exception:
+            pass
+        finally:
+            _tts_lock.release()
+
+    threading.Thread(target=_run, name="DeskGlideTTS", daemon=True).start()
