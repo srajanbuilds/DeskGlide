@@ -11,3 +11,17 @@ from typing import Any
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 
 GWL_EXSTYLE = -20
+WS_EX_LAYERED = 0x00080000
+WS_EX_TRANSPARENT = 0x00000020
+WS_EX_TOPMOST = 0x00000008
+WS_EX_TOOLWINDOW = 0x00000080
+WS_EX_NOACTIVATE = 0x08000000
+WDA_EXCLUDEFROMCAPTURE = 0x00000011
+
+TRANS_KEY = "#010203"
+
+
+def _make_clickthrough_and_capture_excluded(hwnd: int) -> None:
+    try:
+        ex = user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
+        user32.SetWindowLongW(
