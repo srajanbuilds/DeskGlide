@@ -169,3 +169,17 @@ def speak_async(text: str) -> None:
     import os
 
     clean = (text or "").strip()[:280]
+    if not clean:
+        return
+
+    def _run() -> None:
+        if not _tts_lock.acquire(blocking=False):
+            return
+        try:
+            env = os.environ.copy()
+            env["DESKGLIDE_TTS"] = clean
+            ps = (
+                "Add-Type -AssemblyName System.Speech; "
+                "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
+                "$s.Rate = 1; "
+                "$s.Speak($env:DESKGLIDE_TTS)"
