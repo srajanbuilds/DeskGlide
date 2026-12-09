@@ -108,3 +108,17 @@ class ScreenOverlay:
             if hwnd and hwnd != styled_hwnd:
                 _make_clickthrough_and_capture_excluded(hwnd)
                 styled_hwnd = hwnd
+
+        def _hide() -> None:
+            nonlocal visible
+            if visible:
+                canvas.delete("all")
+                root.withdraw()
+                visible = False
+
+        def _show_geo(l: int, t: int, w: int, h: int) -> None:
+            nonlocal visible
+            root.geometry(f"{w}x{h}+{l}+{t}")
+            if not visible:
+                root.deiconify()
+                visible = True
