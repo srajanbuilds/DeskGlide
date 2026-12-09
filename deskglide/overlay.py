@@ -95,3 +95,16 @@ class ScreenOverlay:
         except Exception:
             root.attributes("-alpha", 0.9)
 
+        canvas = tk.Canvas(root, bg=TRANS_KEY, highlightthickness=0, bd=0)
+        canvas.pack(fill="both", expand=True)
+
+        visible = False
+        active_until = 0.0
+        styled_hwnd = 0
+
+        def _ensure_styles() -> None:
+            nonlocal styled_hwnd
+            hwnd = user32.GetParent(root.winfo_id()) or root.winfo_id()
+            if hwnd and hwnd != styled_hwnd:
+                _make_clickthrough_and_capture_excluded(hwnd)
+                styled_hwnd = hwnd
