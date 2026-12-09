@@ -81,3 +81,17 @@ class ScreenOverlay:
 
     def _run_tk(self) -> None:
         try:
+            import tkinter as tk
+        except Exception:
+            return
+
+        root = tk.Tk()
+        root.withdraw()
+        root.overrideredirect(True)
+        root.attributes("-topmost", True)
+        root.configure(bg=TRANS_KEY)
+        try:
+            root.attributes("-transparentcolor", TRANS_KEY)
+        except Exception:
+            root.attributes("-alpha", 0.9)
+
