@@ -67,3 +67,17 @@ class ScreenOverlay:
         self._q.put(
             {
                 "cmd": "box",
+                "x": int(x),
+                "y": int(y),
+                "w": max(24, int(w)),
+                "h": max(24, int(h)),
+                "label": str(label)[:64],
+                "until": time.time() + duration,
+            }
+        )
+
+    def clear(self) -> None:
+        self._q.put({"cmd": "clear"})
+
+    def _run_tk(self) -> None:
+        try:
