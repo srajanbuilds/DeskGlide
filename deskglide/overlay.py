@@ -25,3 +25,17 @@ def _make_clickthrough_and_capture_excluded(hwnd: int) -> None:
     try:
         ex = user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
         user32.SetWindowLongW(
+            hwnd,
+            GWL_EXSTYLE,
+            ex | WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+        )
+    except Exception:
+        pass
+    try:
+        user32.SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE)
+    except Exception:
+        pass
+
+
+class ScreenOverlay:
+    """Thread-safe floating click-through canvas for click pulses and annotation boxes."""
