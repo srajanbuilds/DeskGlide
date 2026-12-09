@@ -53,3 +53,17 @@ class ScreenOverlay:
         self._stop.clear()
         self._thread = threading.Thread(target=self._run_tk, name="DeskGlideOverlay", daemon=True)
         self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        self._q.put({"cmd": "quit"})
+        if self._thread and self._thread.is_alive():
+            self._thread.join(timeout=1.5)
+
+    def show_pointer_pulse(self, x: int, y: int, label: str = "", duration: float = 0.9) -> None:
+        self._q.put({"cmd": "pulse", "x": int(x), "y": int(y), "label": str(label)[:48], "until": time.time() + duration})
+
+    def show_box(self, x: int, y: int, w: int, h: int, label: str = "", duration: float = 2.5) -> None:
+        self._q.put(
+            {
+                "cmd": "box",
