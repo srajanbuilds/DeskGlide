@@ -39,3 +39,17 @@ def _make_clickthrough_and_capture_excluded(hwnd: int) -> None:
 
 class ScreenOverlay:
     """Thread-safe floating click-through canvas for click pulses and annotation boxes."""
+
+    def __init__(self) -> None:
+        self._q: queue.Queue[dict[str, Any]] = queue.Queue()
+        self._thread: threading.Thread | None = None
+        self._stop = threading.Event()
+        self._started = False
+
+    def start(self) -> None:
+        if self._started:
+            return
+        self._started = True
+        self._stop.clear()
+        self._thread = threading.Thread(target=self._run_tk, name="DeskGlideOverlay", daemon=True)
+        self._thread.start()
