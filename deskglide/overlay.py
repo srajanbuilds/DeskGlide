@@ -136,3 +136,17 @@ class ScreenOverlay:
                     msg = self._q.get_nowait()
                     cmd = msg.get("cmd")
                     if cmd == "quit":
+                        root.destroy()
+                        return
+                    if cmd == "clear":
+                        active_until = 0.0
+                        _hide()
+                    elif cmd == "pulse":
+                        x, y = msg["x"], msg["y"]
+                        label = msg["label"]
+                        pad_w = max(140, len(label) * 8 + 36)
+                        box_w = pad_w * 2
+                        box_h = 130
+                        left = x - box_w // 2
+                        top = y - 55
+                        _show_geo(left, top, box_w, box_h)
