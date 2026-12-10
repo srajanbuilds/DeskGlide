@@ -122,3 +122,17 @@ class ScreenOverlay:
             if not visible:
                 root.deiconify()
                 visible = True
+            root.update_idletasks()
+            _ensure_styles()
+
+        def _tick() -> None:
+            nonlocal active_until
+            if self._stop.is_set():
+                root.destroy()
+                return
+
+            try:
+                while True:
+                    msg = self._q.get_nowait()
+                    cmd = msg.get("cmd")
+                    if cmd == "quit":
