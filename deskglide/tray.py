@@ -16,3 +16,9 @@ def _make_icon_image() -> Image.Image:
     draw.rounded_rectangle([4, 4, 60, 60], radius=16, fill=(15, 23, 42, 255), outline=(56, 189, 248, 255), width=3)
     # Paper-plane / pointer chevron
     draw.polygon([(18, 44), (32, 16), (48, 44), (32, 36)], fill=(56, 189, 248, 255))
+    return img
+
+
+class TrayIcon:
+    def __init__(
+        self,
