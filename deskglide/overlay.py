@@ -164,3 +164,17 @@ class ScreenOverlay:
                         active_until = float(msg["until"])
                     elif cmd == "box":
                         x, y, w, h = msg["x"], msg["y"], msg["w"], msg["h"]
+                        label = msg["label"]
+                        pad = 16
+                        extra_top = 34 if label else 0
+                        extra_w = max(0, len(label) * 8 + 20 - w)
+                        win_w = w + pad * 2 + extra_w
+                        win_h = h + pad * 2 + extra_top
+                        _show_geo(x - pad, y - pad - extra_top, win_w, win_h)
+                        canvas.delete("all")
+                        bx1, by1 = pad, pad + extra_top
+                        bx2, by2 = bx1 + w, by1 + h
+                        canvas.create_rectangle(bx1, by1, bx2, by2, outline="#38bdf8", width=3)
+                        canvas.create_rectangle(bx1 - 3, by1 - 3, bx2 + 3, by2 + 3, outline="#0ea5e9", width=1)
+                        if label:
+                            tw = max(90, len(label) * 7 + 20)
