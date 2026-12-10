@@ -22,3 +22,9 @@ def _make_icon_image() -> Image.Image:
 class TrayIcon:
     def __init__(
         self,
+        *,
+        on_show: Callable[[], None],
+        on_stop: Callable[[], None],
+        on_toggle_live: Callable[[], None],
+        on_quit: Callable[[], None],
+    ) -> None:
