@@ -40,3 +40,9 @@ class TrayIcon:
             import pystray
 
             menu = pystray.Menu(
+                pystray.MenuItem("Show DeskGlide", lambda _i, _it: self._on_show(), default=True),
+                pystray.MenuItem("Toggle Live Mode", lambda _i, _it: self._on_toggle_live()),
+                pystray.MenuItem("Stop Current Task (Esc×2)", lambda _i, _it: self._on_stop()),
+                pystray.Menu.SEPARATOR,
+                pystray.MenuItem("Quit", lambda _i, _it: self._on_quit()),
+            )
