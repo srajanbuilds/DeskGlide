@@ -46,3 +46,9 @@ class TrayIcon:
                 pystray.Menu.SEPARATOR,
                 pystray.MenuItem("Quit", lambda _i, _it: self._on_quit()),
             )
+            self._icon = pystray.Icon("DeskGlide", _make_icon_image(), "DeskGlide (Ctrl+Space)", menu)
+            self._thread = threading.Thread(target=self._icon.run, name="DeskGlideTray", daemon=True)
+            self._thread.start()
+        except Exception:
+            self._icon = None
+
