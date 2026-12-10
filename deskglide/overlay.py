@@ -150,3 +150,17 @@ class ScreenOverlay:
                         left = x - box_w // 2
                         top = y - 55
                         _show_geo(left, top, box_w, box_h)
+                        canvas.delete("all")
+                        cx, cy = box_w // 2, 55
+                        canvas.create_oval(cx - 26, cy - 26, cx + 26, cy + 26, outline="#ff5c4d", width=3)
+                        canvas.create_oval(cx - 12, cy - 12, cx + 12, cy + 12, outline="#ff9488", width=2)
+                        canvas.create_oval(cx - 4, cy - 4, cx + 4, cy + 4, fill="#ff5c4d", outline="")
+                        if label:
+                            tw = max(70, len(label) * 7 + 20)
+                            tx1 = cx - tw // 2
+                            tx2 = cx + tw // 2
+                            canvas.create_rectangle(tx1, cy + 32, tx2, cy + 58, fill="#141821", outline="#ff5c4d", width=1)
+                            canvas.create_text(cx, cy + 45, text=label, fill="#f5f7fa", font=("Segoe UI", 9, "bold"))
+                        active_until = float(msg["until"])
+                    elif cmd == "box":
+                        x, y, w, h = msg["x"], msg["y"], msg["w"], msg["h"]
