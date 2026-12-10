@@ -178,3 +178,17 @@ class ScreenOverlay:
                         canvas.create_rectangle(bx1 - 3, by1 - 3, bx2 + 3, by2 + 3, outline="#0ea5e9", width=1)
                         if label:
                             tw = max(90, len(label) * 7 + 20)
+                            canvas.create_rectangle(bx1, by1 - 28, bx1 + tw, by1 - 4, fill="#0f172a", outline="#38bdf8", width=1)
+                            canvas.create_text(bx1 + tw // 2, by1 - 16, text=label, fill="#f8fafc", font=("Segoe UI", 9, "bold"))
+                        active_until = float(msg["until"])
+            except queue.Empty:
+                pass
+
+            if visible and active_until and time.time() >= active_until:
+                active_until = 0.0
+                _hide()
+
+            root.after(45, _tick)
+
+        root.after(45, _tick)
+        root.mainloop()
