@@ -34,3 +34,9 @@ class TrayIcon:
         self._on_quit = on_quit
         self._icon = None
         self._thread: threading.Thread | None = None
+
+    def start(self) -> None:
+        try:
+            import pystray
+
+            menu = pystray.Menu(
