@@ -52,3 +52,10 @@ class TrayIcon:
         except Exception:
             self._icon = None
 
+    def stop(self) -> None:
+        if self._icon is not None:
+            try:
+                self._icon.stop()
+            except Exception:
+                pass
+            self._icon = None
