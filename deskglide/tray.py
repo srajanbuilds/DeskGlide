@@ -28,3 +28,9 @@ class TrayIcon:
         on_toggle_live: Callable[[], None],
         on_quit: Callable[[], None],
     ) -> None:
+        self._on_show = on_show
+        self._on_stop = on_stop
+        self._on_toggle_live = on_toggle_live
+        self._on_quit = on_quit
+        self._icon = None
+        self._thread: threading.Thread | None = None
