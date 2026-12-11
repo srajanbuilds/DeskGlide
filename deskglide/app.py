@@ -20,3 +20,26 @@ from deskglide.config import (
     has_api_key,
     list_runs,
     load_memory,
+    load_settings,
+    save_settings,
+    set_api_key,
+)
+from deskglide.hooks import GlobalHooks
+from deskglide.live import LiveSession
+from deskglide.mcp_server import McpHttpServer
+from deskglide.overlay import ScreenOverlay
+from deskglide.providers import test_provider_connection
+from deskglide.tray import TrayIcon
+from deskglide.voice import VoiceRecorder, transcribe_wav
+from deskglide.win32_core import enable_dpi_awareness, list_visible_windows
+
+UI_DIR = Path(__file__).parent / "ui"
+
+
+class DeskGlideBridge:
+    """JavaScript API exposed to the WebView2 UI via window.pywebview.api."""
+
+    def __init__(self, app: DeskGlideApp) -> None:
+        self._app = app
+
+    def get_bootstrap(self) -> dict[str, Any]:
