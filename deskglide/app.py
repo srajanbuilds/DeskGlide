@@ -43,3 +43,25 @@ class DeskGlideBridge:
         self._app = app
 
     def get_bootstrap(self) -> dict[str, Any]:
+        s = self._app.settings
+        providers = []
+        for pid, meta in PROVIDER_PRESETS.items():
+            providers.append(
+                {
+                    "id": pid,
+                    "label": meta["label"],
+                    "default_model": meta["default_model"],
+                    "models": meta.get("models", [meta["default_model"]]),
+                    "base_url": meta["base_url"],
+                    "key_url": meta["key_url"],
+                    "needs_key": meta["needs_key"],
+                    "supports_live": meta["supports_live"],
+                    "has_key": has_api_key(pid),
+                }
+            )
+        return {
+            "app_name": APP_NAME,
+            "version": __version__,
+            "settings": asdict(s),
+            "providers": providers,
+            "memory": load_memory(),
