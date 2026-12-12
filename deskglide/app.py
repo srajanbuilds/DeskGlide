@@ -65,3 +65,26 @@ class DeskGlideBridge:
             "settings": asdict(s),
             "providers": providers,
             "memory": load_memory(),
+            "runs": list_runs(30),
+            "running": self._app.agent.running,
+            "paused": self._app.agent.paused,
+            "live_active": self._app.live.active,
+            "mcp_url": f"http://127.0.0.1:{s.mcp_http_port}/mcp" if s.mcp_http_enabled else "",
+        }
+
+    def save_settings(self, patch: dict[str, Any]) -> dict[str, Any]:
+        s = self._app.settings
+        allowed = set(Settings.__dataclass_fields__.keys())
+        for k, v in (patch or {}).items():
+            if k not in allowed:
+                continue
+            cur = getattr(s, k)
+            if isinstance(cur, bool):
+                setattr(s, k, bool(v))
+            elif isinstance(cur, int):
+                try:
+                    setattr(s, k, int(v))
+                except (ValueError, TypeError):
+                    continue
+            elif isinstance(cur, list):
+                if isinstance(v, list):
