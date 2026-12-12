@@ -133,3 +133,26 @@ class DeskGlideBridge:
         self._app.agent.respond_confirm(bool(approved))
         return {"ok": True}
 
+    def toggle_mic(self) -> dict[str, Any]:
+        if self._app.recorder.recording:
+            wav = self._app.recorder.stop_wav()
+            self._app.emit({"type": "mic_state", "recording": False})
+            if wav:
+                threading.Thread(target=self._app.transcribe_and_run, args=(wav,), daemon=True).start()
+            return {"recording": False}
+        ok = self._app.recorder.start()
+        self._app.emit({"type": "mic_state", "recording": ok})
+        if not ok:
+            self._app.emit({"type": "error", "message": "Could not open microphone. Check Windows mic permissions."})
+        return {"recording": ok}
+
+    def toggle_live(self) -> dict[str, Any]:
+        if self._app.live.active:
+            self._app.live.stop()
+        else:
+            self._app.live.start()
+        return {"active": self._app.live.active}
+
+    def toggle_live_mute(self) -> dict[str, Any]:
+        self._app.live.set_muted(not self._app.live.muted)
+        return {"muted": self._app.live.muted}
