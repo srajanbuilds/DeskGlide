@@ -88,3 +88,26 @@ class DeskGlideBridge:
                     continue
             elif isinstance(cur, list):
                 if isinstance(v, list):
+                    setattr(s, k, [str(x).strip() for x in v if str(x).strip()])
+            elif isinstance(cur, str):
+                setattr(s, k, str(v))
+        s.ensure_defaults()
+        save_settings(s)
+        self._app.live.settings = s
+        self._app.sync_mcp_http()
+        return {"ok": True, "settings": asdict(s)}
+
+    def save_api_key(self, provider: str, value: str) -> dict[str, Any]:
+        ok = set_api_key(provider, value)
+        return {"ok": ok, "has_key": has_api_key(provider)}
+
+    def test_connection(self, provider: str = "", model: str = "") -> dict[str, Any]:
+        import copy
+
+        tmp = copy.deepcopy(self._app.settings)
+        if provider:
+            tmp.provider = provider
+        if model:
+            tmp.model = model
+        return test_provider_connection(tmp)
+
