@@ -179,3 +179,25 @@ class DeskGlideBridge:
 class DeskGlideApp:
     def __init__(self) -> None:
         enable_dpi_awareness()
+        self.settings: Settings = load_settings()
+        self.overlay = ScreenOverlay()
+        self.recorder = VoiceRecorder()
+        self.agent = DesktopAgent(
+            get_settings=lambda: self.settings,
+            on_event=self.emit,
+            overlay=self.overlay,
+        )
+        self.live = LiveSession(
+            self.settings,
+            on_event=self.emit,
+            on_command=lambda goal: self.agent.start_task(goal),
+        )
+        self.mcp_http: McpHttpServer | None = None
+        self.window = None
+        self.hooks = GlobalHooks(
+            on_ptt_down=self._on_ptt_down,
+            on_ptt_up=self._on_ptt_up,
+            on_emergency_stop=self._on_emergency_stop,
+            on_user_mouse=self._on_user_mouse,
+        )
+        self.tray = TrayIcon(
