@@ -201,3 +201,26 @@ class DeskGlideApp:
             on_user_mouse=self._on_user_mouse,
         )
         self.tray = TrayIcon(
+            on_show=self._show_window,
+            on_stop=self._on_emergency_stop,
+            on_toggle_live=lambda: self.live.stop() if self.live.active else self.live.start(),
+            on_quit=self._quit,
+        )
+
+    def emit(self, event: dict[str, Any]) -> None:
+        win = self.window
+        if win is None:
+            return
+        try:
+            payload = json.dumps(event, ensure_ascii=False)
+            win.evaluate_js(f"window.__deskglideEvent && window.__deskglideEvent({payload});")
+        except Exception:
+            pass
+
+    def _on_ptt_down(self) -> None:
+        if self.recorder.start():
+            self.emit({"type": "mic_state", "recording": True})
+
+    def _on_ptt_up(self) -> None:
+        wav = self.recorder.stop_wav()
+        self.emit({"type": "mic_state", "recording": False})
