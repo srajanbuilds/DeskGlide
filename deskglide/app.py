@@ -156,3 +156,26 @@ class DeskGlideBridge:
     def toggle_live_mute(self) -> dict[str, Any]:
         self._app.live.set_muted(not self._app.live.muted)
         return {"muted": self._app.live.muted}
+
+    def add_memory(self, fact: str) -> list[str]:
+        return add_memory(fact)
+
+    def clear_memory(self) -> list[str]:
+        clear_memory()
+        return []
+
+    def get_runs(self) -> list[dict[str, Any]]:
+        return list_runs(40)
+
+    def clear_runs(self) -> list[dict[str, Any]]:
+        clear_runs()
+        return []
+
+    def open_url(self, url: str) -> None:
+        if url.startswith(("https://", "http://")):
+            webbrowser.open(url)
+
+
+class DeskGlideApp:
+    def __init__(self) -> None:
+        enable_dpi_awareness()
