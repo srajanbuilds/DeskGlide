@@ -111,3 +111,25 @@ class DeskGlideBridge:
             tmp.model = model
         return test_provider_connection(tmp)
 
+    def list_windows(self) -> list[dict[str, Any]]:
+        return [w.to_dict() for w in list_visible_windows()[:30]]
+
+    def run_task(self, goal: str, demo: bool = False) -> dict[str, Any]:
+        ok = self._app.agent.start_task(goal, demo=demo)
+        return {"ok": ok, "steering": self._app.agent.running and not demo}
+
+    def stop_task(self) -> dict[str, Any]:
+        self._app.agent.stop("Stopped from HUD")
+        return {"ok": True}
+
+    def pause_or_resume(self) -> dict[str, Any]:
+        if self._app.agent.paused:
+            self._app.agent.resume()
+        elif self._app.agent.running:
+            self._app.agent.pause("Paused from HUD")
+        return {"ok": True, "paused": self._app.agent.paused}
+
+    def respond_confirm(self, approved: bool) -> dict[str, Any]:
+        self._app.agent.respond_confirm(bool(approved))
+        return {"ok": True}
+
