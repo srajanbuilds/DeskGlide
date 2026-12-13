@@ -247,3 +247,25 @@ class DeskGlideApp:
 
     def _on_user_mouse(self) -> None:
         if self.settings.pause_on_mouse and self.agent.running and not self.agent.paused:
+            self.agent.pause("Paused — mouse moved (click Resume)")
+
+    def sync_mcp_http(self) -> None:
+        if self.settings.mcp_http_enabled:
+            if self.mcp_http is None or self.mcp_http.port != self.settings.mcp_http_port:
+                if self.mcp_http:
+                    self.mcp_http.stop()
+                self.mcp_http = McpHttpServer(
+                    port=self.settings.mcp_http_port,
+                    token=self.settings.mcp_token,
+                    get_settings=lambda: self.settings,
+                    overlay=self.overlay,
+                )
+                self.mcp_http.start()
+        elif self.mcp_http:
+            self.mcp_http.stop()
+            self.mcp_http = None
+
+    def _show_window(self) -> None:
+        if self.window:
+            try:
+                self.window.show()
