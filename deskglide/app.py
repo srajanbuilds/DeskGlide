@@ -269,3 +269,26 @@ class DeskGlideApp:
         if self.window:
             try:
                 self.window.show()
+                self.window.restore()
+            except Exception:
+                pass
+
+    def _quit(self) -> None:
+        self.shutdown()
+        if self.window:
+            try:
+                self.window.destroy()
+            except Exception:
+                pass
+
+    def shutdown(self) -> None:
+        self.agent.stop("Shutting down")
+        self.live.stop()
+        self.hooks.stop()
+        self.overlay.stop()
+        self.tray.stop()
+        if self.mcp_http:
+            self.mcp_http.stop()
+
+    def run(self) -> None:
+        import webview
