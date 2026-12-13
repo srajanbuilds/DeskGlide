@@ -224,3 +224,26 @@ class DeskGlideApp:
     def _on_ptt_up(self) -> None:
         wav = self.recorder.stop_wav()
         self.emit({"type": "mic_state", "recording": False})
+        if wav:
+            self.transcribe_and_run(wav)
+
+    def transcribe_and_run(self, wav_bytes: bytes) -> None:
+        self.emit({"type": "status", "status": "transcribing", "message": "Transcribing voice..."})
+        try:
+            text = transcribe_wav(wav_bytes, self.settings)
+            if not text:
+                self.emit({"type": "status", "status": "idle", "message": "Didn't catch any speech."})
+                return
+            self.emit({"type": "transcript", "text": text})
+            self.agent.start_task(text)
+        except Exception as exc:
+            self.emit({"type": "error", "message": f"Voice error: {exc}"})
+
+    def _on_emergency_stop(self) -> None:
+        if self.live.active:
+            self.live.stop()
+        if self.agent.running:
+            self.agent.stop("Emergency stop (Esc×2)")
+
+    def _on_user_mouse(self) -> None:
+        if self.settings.pause_on_mouse and self.agent.running and not self.agent.paused:
