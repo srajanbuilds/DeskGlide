@@ -27,3 +27,18 @@
     </nav>
 
     <!-- RUN TAB -->
+    <section class="panel active" id="tab-run">
+      <div class="composer">
+        <textarea id="goalInput" rows="3" placeholder="Hold Ctrl+Space or type a task…&#10;e.g. &quot;play chess and win&quot;, &quot;12 percent of 250&quot;, or &quot;open Notepad&quot;"></textarea>
+        <div class="composer-row">
+          <div class="mode-group">
+            <select id="modeSelect" title="Execution mode">
+              <option value="act">Act</option>
+              <option value="preview">Preview</option>
+              <option value="teach">Teach</option>
+            </select>
+            <button id="micBtn" class="btn ghost" title="Click or hold Ctrl+Space">Mic</button>
+            <button id="demoBtn" class="btn ghost" title="Try without an API key">Demo</button>
+          </div>
+          <button id="runBtn" class="btn primary">Run</button>
+        </div>
