@@ -292,3 +292,26 @@ class DeskGlideApp:
 
     def run(self) -> None:
         import webview
+
+        self.overlay.start()
+        self.hooks.start()
+        self.tray.start()
+        self.sync_mcp_http()
+
+        bridge = DeskGlideBridge(self)
+        html_path = (UI_DIR / "index.html").resolve().as_uri()
+        self.window = webview.create_window(
+            title="DeskGlide — Free Desktop AI Agent",
+            url=html_path,
+            js_api=bridge,
+            width=460,
+            height=640,
+            min_size=(400, 480),
+            resizable=True,
+            on_top=True,
+            background_color="#0b101b",
+        )
+        try:
+            webview.start(gui="edgechromium", debug=False)
+        finally:
+            self.shutdown()
