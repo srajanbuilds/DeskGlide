@@ -87,3 +87,18 @@
           <a id="getKeyLink" href="#" class="link-btn">Get free key</a>
         </div>
         <div class="inline">
+          <input id="apiKeyInput" type="password" placeholder="Paste key..." />
+          <button id="saveKeyBtn" class="btn primary">Save</button>
+        </div>
+        <small id="keyStatus" class="muted"></small>
+      </div>
+
+      <div class="grid-2">
+        <label class="field">
+          <span>Voice STT</span>
+          <select id="sttModeSelect">
+            <option value="provider">AI Provider</option>
+            <option value="local_whisper">Local Whisper</option>
+            <option value="off">Off</option>
+          </select>
+        </label>
