@@ -162,3 +162,18 @@
         <h3>MCP Server (Local AI Tools)</h3>
         <label class="toggle">
           <input type="checkbox" id="mcpEnabledChk" /> Enable HTTP MCP server on 127.0.0.1
+        </label>
+        <div class="grid-2">
+          <label class="field">
+            <span>Port</span>
+            <input id="mcpPortInput" type="number" min="1024" max="65535" />
+          </label>
+          <label class="field">
+            <span>Bearer Token</span>
+            <input id="mcpTokenInput" type="text" readonly />
+          </label>
+        </div>
+        <small class="muted">Also available over stdio: <code>python -m deskglide --mcp</code></small>
+      </div>
+
+      <div class="save-row">
