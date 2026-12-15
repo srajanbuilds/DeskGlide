@@ -72,3 +72,18 @@
         <span>AI Provider</span>
         <select id="providerSelect"></select>
       </label>
+      <label class="field">
+        <span>Model (pick or type)</span>
+        <input id="modelInput" type="text" list="modelOptions" placeholder="e.g. gemini-flash-lite-latest" />
+        <datalist id="modelOptions"></datalist>
+      </label>
+      <label class="field" id="customUrlWrap">
+        <span>Base URL (optional override)</span>
+        <input id="customUrlInput" type="text" placeholder="Leave blank for provider default" />
+      </label>
+      <div class="field">
+        <div class="field-row">
+          <span>API Key (stored in Windows Credential Manager)</span>
+          <a id="getKeyLink" href="#" class="link-btn">Get free key</a>
+        </div>
+        <div class="inline">
