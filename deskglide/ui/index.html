@@ -117,3 +117,18 @@
         <span>Local Whisper URL</span>
         <input id="whisperUrlInput" type="text" placeholder="http://127.0.0.1:8178/v1" />
       </label>
+
+      <div class="toggles">
+        <label class="toggle"><input type="checkbox" id="confirmRiskyChk" /> Ask before risky actions (send/delete/pay)</label>
+        <label class="toggle"><input type="checkbox" id="pauseMouseChk" /> Pause automatically when I move the mouse</label>
+        <label class="toggle"><input type="checkbox" id="overlayChk" /> Show gliding ring &amp; highlight overlay</label>
+        <label class="toggle"><input type="checkbox" id="ttsChk" /> Speak final answers (Windows TTS)</label>
+      </div>
+
+      <div class="save-row">
+        <button id="saveSettingsBtn" class="btn primary">Save Settings</button>
+        <button id="testConnBtn" class="btn ghost">Test Speed</button>
+        <span id="settingsMsg" class="muted"></span>
+      </div>
+    </section>
+
