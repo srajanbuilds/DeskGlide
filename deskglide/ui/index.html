@@ -147,3 +147,18 @@
       </div>
 
       <div class="card">
+        <div class="field-row">
+          <h3>Persistent Memory</h3>
+          <button id="clearMemBtn" class="link-btn danger-txt">Reset</button>
+        </div>
+        <div class="inline">
+          <input id="memInput" type="text" placeholder="e.g. My default browser is Edge" />
+          <button id="addMemBtn" class="btn ghost">Add</button>
+        </div>
+        <ul id="memList" class="mem-list"></ul>
+      </div>
+
+      <div class="card">
+        <h3>MCP Server (Local AI Tools)</h3>
+        <label class="toggle">
+          <input type="checkbox" id="mcpEnabledChk" /> Enable HTTP MCP server on 127.0.0.1
