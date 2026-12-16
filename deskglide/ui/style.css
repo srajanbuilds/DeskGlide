@@ -22,3 +22,15 @@ html, body {
   font-size: 13px;
 }
 
+.shell {
+  display: flex; flex-direction: column; height: 100vh;
+  padding: 12px 14px; gap: 10px;
+}
+
+.topbar {
+  display: flex; align-items: center; justify-content: space-between;
+}
+.brand { display: flex; align-items: center; gap: 10px; }
+.logo-dot {
+  width: 14px; height: 14px; border-radius: 50%;
+  background: linear-gradient(135deg, #38bdf8, #34d399);
