@@ -70,3 +70,15 @@ textarea, input[type="text"], input[type="password"], input[type="number"], sele
   border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px;
   font-family: inherit; font-size: 12.5px; outline: none;
 }
+textarea:focus, input:focus, select:focus { border-color: var(--accent); }
+textarea { resize: none; line-height: 1.4; }
+
+.composer-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.mode-group { display: flex; gap: 6px; align-items: center; }
+.mode-group select { width: auto; padding: 6px 8px; font-size: 12px; }
+
+.btn {
+  border: 1px solid transparent; border-radius: 8px; padding: 6px 12px;
+  font-weight: 600; font-size: 12px; cursor: pointer; color: var(--text);
+  transition: transform 0.08s ease, opacity 0.15s ease;
+}
