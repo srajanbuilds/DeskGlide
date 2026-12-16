@@ -58,3 +58,15 @@ html, body {
 }
 .tab.active { background: var(--surface-2); color: var(--text); }
 
+.panel { display: none; flex: 1; flex-direction: column; gap: 10px; overflow-y: auto; padding-right: 2px; }
+.panel.active { display: flex; }
+
+.composer {
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px;
+  display: flex; flex-direction: column; gap: 8px;
+}
+textarea, input[type="text"], input[type="password"], input[type="number"], select {
+  width: 100%; background: rgba(9, 13, 22, 0.78); color: var(--text);
+  border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px;
+  font-family: inherit; font-size: 12.5px; outline: none;
+}
