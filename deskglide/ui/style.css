@@ -106,3 +106,15 @@ kbd {
   font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px;
 }
 .link-btn {
+  border: 0; background: none; color: var(--accent); font-size: 11px; cursor: pointer;
+  text-decoration: none; padding: 0;
+}
+.link-btn.danger-txt { color: #fb7185; }
+
+.feed, .runs-list {
+  flex: 1; min-height: 120px; overflow-y: auto;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 8px; display: flex; flex-direction: column; gap: 6px;
+}
+.item {
+  background: rgba(15, 23, 42, 0.72); border: 1px solid var(--border);
