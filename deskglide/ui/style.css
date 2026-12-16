@@ -82,3 +82,15 @@ textarea { resize: none; line-height: 1.4; }
   font-weight: 600; font-size: 12px; cursor: pointer; color: var(--text);
   transition: transform 0.08s ease, opacity 0.15s ease;
 }
+.btn:active { transform: scale(0.97); }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn.primary { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #05111e; }
+.btn.ghost { background: var(--surface-2); border-color: var(--border); }
+.btn.danger { background: rgba(244, 63, 94, 0.2); border-color: rgba(244, 63, 94, 0.55); color: #fda4af; }
+.btn.live { flex: 1; background: rgba(52, 211, 153, 0.14); border-color: rgba(52, 211, 153, 0.4); color: #6ee7b7; }
+.btn.live.active { background: rgba(244, 63, 94, 0.2); border-color: rgba(244, 63, 94, 0.6); color: #fda4af; }
+.btn.recording { background: rgba(244, 63, 94, 0.35); border-color: #fb7185; color: #fff; }
+
+.live-bar { display: flex; gap: 6px; }
+.hints {
+  display: flex; justify-content: space-between; font-size: 11px; color: var(--muted);
