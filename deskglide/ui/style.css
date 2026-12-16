@@ -46,3 +46,15 @@ html, body {
 .status-pill.running { color: var(--accent); border-color: rgba(56, 189, 248, 0.45); }
 .status-pill.paused { color: var(--warn); border-color: rgba(251, 191, 36, 0.45); }
 .status-pill.error { color: var(--danger); border-color: rgba(244, 63, 94, 0.45); }
+.status-pill.recording { color: #fb7185; border-color: #fb7185; }
+
+.tabs {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 4px;
+}
+.tab {
+  border: 0; background: transparent; color: var(--muted);
+  padding: 6px 4px; border-radius: 7px; cursor: pointer; font-weight: 600; font-size: 12px;
+}
+.tab.active { background: var(--surface-2); color: var(--text); }
+
