@@ -10,3 +10,15 @@
   --danger: #f43f5e;
   --ok: #34d399;
   --warn: #fbbf24;
+  --radius: 12px;
+}
+
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; padding: 0; height: 100%;
+  background: radial-gradient(circle at top right, #16233d 0%, var(--bg) 55%);
+  color: var(--text);
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-size: 13px;
+}
+
