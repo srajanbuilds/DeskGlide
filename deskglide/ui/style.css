@@ -154,3 +154,15 @@ kbd {
 .run-card .row { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
 .run-card b { font-size: 12px; }
 
+.modal {
+  position: fixed; inset: 0; background: rgba(2, 6, 23, 0.75);
+  display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 50;
+}
+.modal[hidden] { display: none; }
+.modal-card {
+  background: #11192a; border: 1px solid rgba(251, 191, 36, 0.5);
+  border-radius: 14px; padding: 16px; width: 100%; max-width: 360px;
+}
+.modal-card h3 { margin: 0 0 8px; color: var(--warn); }
+.modal-card p { margin: 0 0 14px; font-size: 12.5px; line-height: 1.45; }
+.modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
