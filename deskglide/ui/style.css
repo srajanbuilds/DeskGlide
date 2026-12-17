@@ -142,3 +142,15 @@ kbd {
   padding: 10px; display: flex; flex-direction: column; gap: 8px;
 }
 .card h3 { margin: 0; font-size: 12.5px; color: var(--text); }
+.mem-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.mem-list li {
+  background: rgba(15, 23, 42, 0.7); border: 1px solid var(--border);
+  border-radius: 6px; padding: 5px 8px; font-size: 11.5px;
+}
+.run-card {
+  background: rgba(15, 23, 42, 0.72); border: 1px solid var(--border);
+  border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 4px;
+}
+.run-card .row { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.run-card b { font-size: 12px; }
+
