@@ -118,3 +118,15 @@ kbd {
 }
 .item {
   background: rgba(15, 23, 42, 0.72); border: 1px solid var(--border);
+  border-radius: 8px; padding: 7px 9px; font-size: 12px; line-height: 1.35;
+}
+.item.ok { border-left: 3px solid var(--ok); }
+.item.err { border-left: 3px solid var(--danger); }
+.item.warn { border-left: 3px solid var(--warn); }
+.item.info { border-left: 3px solid var(--accent); }
+.item small { display: block; color: var(--muted); font-size: 10.5px; margin-top: 2px; }
+.empty { color: var(--muted); font-size: 12px; padding: 14px 8px; text-align: center; }
+
+.field { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: var(--muted); }
+.field-row { display: flex; justify-content: space-between; align-items: center; }
+.inline { display: flex; gap: 6px; }
