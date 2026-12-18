@@ -228,3 +228,26 @@
     $("blockedAppsInput").value = (state.settings.blocked_apps || []).join(", ");
     $("mcpEnabledChk").checked = !!state.settings.mcp_http_enabled;
     $("mcpPortInput").value = state.settings.mcp_http_port || 47821;
+    $("mcpTokenInput").value = state.settings.mcp_token || "";
+
+    renderMemory(data.memory || []);
+    renderRuns(data.runs || []);
+    updateProviderMeta();
+    syncRunButtons();
+  }
+
+  // Events
+  document.querySelectorAll(".tab").forEach((b) => (b.onclick = () => switchTab(b.dataset.tab)));
+  $("runBtn").onclick = () => runTask(false);
+  $("demoBtn").onclick = () => runTask(true);
+  $("stopBtn").onclick = () => window.pywebview.api.stop_task();
+  $("pauseBtn").onclick = () => window.pywebview.api.pause_or_resume();
+  $("micBtn").onclick = () => window.pywebview.api.toggle_mic();
+  $("liveBtn").onclick = () => window.pywebview.api.toggle_live();
+  $("muteBtn").onclick = () => window.pywebview.api.toggle_live_mute();
+  $("clearFeedBtn").onclick = () => { $("feed").innerHTML = `<div class="empty">Cleared.</div>`; };
+  $("approveBtn").onclick = () => { $("confirmModal").hidden = true; window.pywebview.api.respond_confirm(true); };
+  $("denyBtn").onclick = () => { $("confirmModal").hidden = true; window.pywebview.api.respond_confirm(false); };
+  $("goalInput").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); runTask(false); }
+  });
