@@ -113,3 +113,26 @@
   }
 
   function switchTab(name) {
+    document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
+    document.querySelectorAll(".panel").forEach((p) => p.classList.toggle("active", p.id === `tab-${name}`));
+    if (name === "history") {
+      window.pywebview.api.get_runs().then(renderRuns);
+    }
+  }
+
+  async function runTask(demo = false) {
+    const goal = $("goalInput").value.trim() || (demo ? "Show me how DeskGlide works" : "");
+    if (!goal) return;
+    if (demo) {
+      await window.pywebview.api.run_task(goal, true);
+    } else {
+      await window.pywebview.api.run_task(goal, false);
+    }
+    if (!state.running) {
+      state.running = true;
+      state.paused = false;
+      setStatus("Running", "running");
+      syncRunButtons();
+    } else {
+      $("goalInput").value = "";
+    }
