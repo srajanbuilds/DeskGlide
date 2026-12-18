@@ -251,3 +251,26 @@
   $("goalInput").addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); runTask(false); }
   });
+  $("modeSelect").onchange = () => {
+    window.pywebview.api.save_settings({ mode: $("modeSelect").value });
+  };
+  $("providerSelect").onchange = () => {
+    const p = state.providers.find((x) => x.id === $("providerSelect").value);
+    if (p) { $("modelInput").value = p.default_model; $("customUrlInput").value = ""; }
+    updateProviderMeta();
+  };
+  $("getKeyLink").onclick = (e) => {
+    e.preventDefault();
+    if (e.currentTarget.dataset.url) window.pywebview.api.open_url(e.currentTarget.dataset.url);
+  };
+  $("saveKeyBtn").onclick = async () => {
+    const pid = $("providerSelect").value;
+    const res = await window.pywebview.api.save_api_key(pid, $("apiKeyInput").value);
+    $("apiKeyInput").value = "";
+    const p = state.providers.find((x) => x.id === pid);
+    if (p) p.has_key = !!res.has_key;
+    updateProviderMeta();
+  };
+  $("saveSettingsBtn").onclick = async () => {
+    const patch = {
+      provider: $("providerSelect").value,
