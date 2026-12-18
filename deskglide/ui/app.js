@@ -274,3 +274,26 @@
   $("saveSettingsBtn").onclick = async () => {
     const patch = {
       provider: $("providerSelect").value,
+      model: $("modelInput").value.trim(),
+      custom_base_url: $("customUrlInput").value.trim(),
+      stt_mode: $("sttModeSelect").value,
+      language: $("langSelect").value,
+      whisper_url: $("whisperUrlInput").value.trim(),
+      confirm_risky: $("confirmRiskyChk").checked,
+      pause_on_mouse: $("pauseMouseChk").checked,
+      show_overlay: $("overlayChk").checked,
+      tts_enabled: $("ttsChk").checked,
+    };
+    await window.pywebview.api.save_settings(patch);
+    updateProviderMeta();
+    $("settingsMsg").textContent = "Saved!";
+    setTimeout(() => ($("settingsMsg").textContent = ""), 2000);
+  };
+  $("testConnBtn").onclick = async () => {
+    $("settingsMsg").textContent = "Testing...";
+    const res = await window.pywebview.api.test_connection(
+      $("providerSelect").value,
+      $("modelInput").value.trim()
+    );
+    $("settingsMsg").textContent = res.ok
+      ? `OK · ${res.latency_ms} ms`
