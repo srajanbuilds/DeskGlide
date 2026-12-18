@@ -90,3 +90,26 @@
       const title = document.createElement("b");
       title.textContent = r.goal || "(untitled)";
       const rerun = document.createElement("button");
+      rerun.className = "link-btn";
+      rerun.textContent = "Run again";
+      rerun.onclick = () => {
+        $("goalInput").value = r.goal || "";
+        switchTab("run");
+        runTask(false);
+      };
+      top.append(title, rerun);
+      const meta = document.createElement("small");
+      meta.className = "muted";
+      meta.textContent = `${r.provider || ""} · ${r.mode || ""} · ${r.duration_s ?? 0}s · ${r.ok ? "OK" : "Stopped"}`;
+      card.append(top, meta);
+      if (r.message) {
+        const msg = document.createElement("div");
+        msg.style.fontSize = "11.5px";
+        msg.textContent = r.message;
+        card.append(msg);
+      }
+      box.appendChild(card);
+    });
+  }
+
+  function switchTab(name) {
