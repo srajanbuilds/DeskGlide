@@ -136,3 +136,26 @@
     } else {
       $("goalInput").value = "";
     }
+  }
+
+  window.__deskglideEvent = (ev) => {
+    switch (ev.type) {
+      case "status":
+        setStatus(
+          ev.status === "running" ? "Running" :
+          ev.status === "paused" ? "Paused" :
+          ev.status === "transcribing" ? "Listening..." :
+          ev.status === "stopping" ? "Stopping..." : "Ready",
+          ev.status
+        );
+        if (ev.status === "paused") state.paused = true;
+        if (ev.status === "running") { state.running = true; state.paused = false; }
+        syncRunButtons();
+        if (ev.message) addFeedItem(ev.message, ev.status === "paused" ? "warn" : "info");
+        break;
+      case "step":
+        addFeedItem(ev.step?.summary || "Step", "info", ev.step?.ms ? `${ev.step.ms} ms` : "");
+        break;
+      case "transcript":
+        $("goalInput").value = ev.text || "";
+        addFeedItem(`Heard: "${ev.text}"`, "ok");
