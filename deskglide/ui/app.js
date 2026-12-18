@@ -67,3 +67,26 @@
       li.style.color = "#94a3b8";
       ul.appendChild(li);
       return;
+    }
+    facts.forEach((f) => {
+      const li = document.createElement("li");
+      li.textContent = f;
+      ul.appendChild(li);
+    });
+  }
+
+  function renderRuns(runs) {
+    const box = $("runsList");
+    box.innerHTML = "";
+    if (!runs || !runs.length) {
+      box.innerHTML = `<div class="empty">No task history yet.</div>`;
+      return;
+    }
+    runs.forEach((r) => {
+      const card = document.createElement("div");
+      card.className = "run-card";
+      const top = document.createElement("div");
+      top.className = "row";
+      const title = document.createElement("b");
+      title.textContent = r.goal || "(untitled)";
+      const rerun = document.createElement("button");
