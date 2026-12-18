@@ -182,3 +182,26 @@
       case "done":
         state.running = false;
         state.paused = false;
+        setStatus(ev.status === "ok" ? "Done" : "Ready", ev.status === "ok" ? "" : "warn");
+        syncRunButtons();
+        addFeedItem(ev.message || "Finished.", ev.status === "ok" ? "ok" : "warn");
+        break;
+      case "error":
+        state.running = false;
+        state.paused = false;
+        setStatus("Error", "error");
+        syncRunButtons();
+        addFeedItem(ev.message || "Error", "err");
+        break;
+    }
+  };
+
+  async function init() {
+    const data = await window.pywebview.api.get_bootstrap();
+    state.providers = data.providers || [];
+    state.settings = data.settings || {};
+    state.running = !!data.running;
+    state.paused = !!data.paused;
+
+    const sel = $("providerSelect");
+    sel.innerHTML = "";
