@@ -44,3 +44,26 @@
     $("providerBadge").textContent = `${p.label} · ${$("modelInput").value || p.default_model}`;
     $("keyStatus").textContent = p.needs_key
       ? p.has_key ? "Key saved in Windows Credential Manager." : "No key saved yet."
+      : "No API key needed for local provider.";
+    $("getKeyLink").style.display = p.key_url ? "inline" : "none";
+    $("getKeyLink").dataset.url = p.key_url || "";
+    const dl = $("modelOptions");
+    if (dl) {
+      dl.innerHTML = "";
+      (p.models || [p.default_model]).forEach((m) => {
+        const o = document.createElement("option");
+        o.value = m;
+        dl.appendChild(o);
+      });
+    }
+  }
+
+  function renderMemory(facts) {
+    const ul = $("memList");
+    ul.innerHTML = "";
+    if (!facts || !facts.length) {
+      const li = document.createElement("li");
+      li.textContent = "No saved facts yet.";
+      li.style.color = "#94a3b8";
+      ul.appendChild(li);
+      return;
