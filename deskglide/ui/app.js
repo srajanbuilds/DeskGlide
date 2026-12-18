@@ -159,3 +159,26 @@
       case "transcript":
         $("goalInput").value = ev.text || "";
         addFeedItem(`Heard: "${ev.text}"`, "ok");
+        break;
+      case "mic_state":
+        $("micBtn").classList.toggle("recording", !!ev.recording);
+        $("micBtn").textContent = ev.recording ? "Stop Mic" : "Mic";
+        if (ev.recording) setStatus("Listening...", "recording");
+        break;
+      case "live_state":
+        state.liveActive = !!ev.active;
+        $("liveBtn").classList.toggle("active", state.liveActive);
+        $("liveBtn").textContent = state.liveActive ? "End Live Mode" : "Start Live Mode";
+        $("muteBtn").disabled = !state.liveActive;
+        $("muteBtn").textContent = ev.muted ? "Unmute" : "Mute";
+        break;
+      case "live_text":
+        addFeedItem(ev.text, "info", "Live");
+        break;
+      case "confirm":
+        $("confirmText").textContent = ev.reason || "Approve this action?";
+        $("confirmModal").hidden = false;
+        break;
+      case "done":
+        state.running = false;
+        state.paused = false;
