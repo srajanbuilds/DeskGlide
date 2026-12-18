@@ -205,3 +205,26 @@
 
     const sel = $("providerSelect");
     sel.innerHTML = "";
+    state.providers.forEach((p) => {
+      const opt = document.createElement("option");
+      opt.value = p.id;
+      opt.textContent = p.label;
+      sel.appendChild(opt);
+    });
+
+    sel.value = state.settings.provider || "gemini";
+    $("modelInput").value = state.settings.model || "";
+    $("customUrlInput").value = state.settings.custom_base_url || "";
+    $("modeSelect").value = state.settings.mode || "act";
+    $("sttModeSelect").value = state.settings.stt_mode || "provider";
+    $("langSelect").value = state.settings.language || "auto";
+    $("whisperUrlInput").value = state.settings.whisper_url || "http://127.0.0.1:8178/v1";
+    $("confirmRiskyChk").checked = state.settings.confirm_risky !== false;
+    $("pauseMouseChk").checked = state.settings.pause_on_mouse !== false;
+    $("overlayChk").checked = state.settings.show_overlay !== false;
+    $("ttsChk").checked = state.settings.tts_enabled !== false;
+
+    $("sharedAppInput").value = state.settings.shared_app || "";
+    $("blockedAppsInput").value = (state.settings.blocked_apps || []).join(", ");
+    $("mcpEnabledChk").checked = !!state.settings.mcp_http_enabled;
+    $("mcpPortInput").value = state.settings.mcp_http_port || 47821;
