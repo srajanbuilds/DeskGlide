@@ -297,3 +297,27 @@
     );
     $("settingsMsg").textContent = res.ok
       ? `OK · ${res.latency_ms} ms`
+      : `Failed: ${res.error || "check key/model"}`;
+  };
+  $("savePrivacyBtn").onclick = async () => {
+    const blocked = $("blockedAppsInput").value.split(",").map((s) => s.trim()).filter(Boolean);
+    await window.pywebview.api.save_settings({
+      shared_app: $("sharedAppInput").value.trim(),
+      blocked_apps: blocked,
+      mcp_http_enabled: $("mcpEnabledChk").checked,
+      mcp_http_port: parseInt($("mcpPortInput").value, 10) || 47821,
+    });
+    $("privacyMsg").textContent = "Saved!";
+    setTimeout(() => ($("privacyMsg").textContent = ""), 2000);
+  };
+  $("addMemBtn").onclick = async () => {
+    const v = $("memInput").value.trim();
+    if (!v) return;
+    $("memInput").value = "";
+    renderMemory(await window.pywebview.api.add_memory(v));
+  };
+  $("clearMemBtn").onclick = async () => renderMemory(await window.pywebview.api.clear_memory());
+  $("clearRunsBtn").onclick = async () => renderRuns(await window.pywebview.api.clear_runs());
+
+  window.addEventListener("pywebviewready", init);
+})();
