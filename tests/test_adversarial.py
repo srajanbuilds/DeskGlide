@@ -46,3 +46,51 @@ def test_r1_guardrails_zero_width_and_homoglyph_evasion() -> None:
     dc = evaluate_action({"action": "click"}, foreground_title="h\u200bCaptcha - Verify You Are Human")
     assert dc.allowed is False, f"Failed to block obfuscated CAPTCHA: {dc}"
 
+    # Even with confirm_risky=False, password/card/CAPTCHA/elevated MUST stay hard-blocked!
+    assert evaluate_action({"action": "type", "text": "pw"}, target_element={"is_password": True}, confirm_risky=False).allowed is False
+    assert evaluate_action({"action": "type", "text": "4111111111111111"}, confirm_risky=False).allowed is False
+    assert evaluate_action({"action": "click"}, foreground_title="Task Manager", foreground_elevated=True, confirm_risky=False).allowed is False
+    assert evaluate_action({"action": "click"}, foreground_title="reCAPTCHA", confirm_risky=False).allowed is False
+
+
+def test_r1_guardrails_elevated_all_input_actions() -> None:
+    # Even non-click input actions targeting elevated windows should be blocked
+    for act in ["click", "double_click", "right_click", "type", "press_key", "hotkey", "drag", "scroll"]:
+        d = evaluate_action({"action": act, "text": "x"}, foreground_title="Admin CMD", foreground_elevated=True)
+        assert d.allowed is False, f"{act} allowed on elevated window!"
+
+
+def test_r1_guardrails_open_app_dangerous_schemes() -> None:
+    # Guard shouldn't silently allow arbitrary destructive shell commands via open_app
+    for bad in ["cmd /c format c:", "powershell -enc abc", "file:///etc/passwd", "javascript:alert(1)"]:
+        d = evaluate_action({"action": "open_app", "target": bad}, confirm_risky=True)
+        assert d.requires_confirm or not d.allowed, f"Dangerous open_app target slipped through: {bad}"
+
+
+def test_r1_concurrent_config_and_memory_writes(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(config, "SETTINGS_FILE", tmp_path / "settings.json")
+    monkeypatch.setattr(config, "MEMORY_FILE", tmp_path / "memory.json")
+    monkeypatch.setattr(config, "RUNS_DIR", tmp_path / "runs")
+
+    # Hammer settings/memory/runs from 12 threads simultaneously — zero JSON corruption allowed!
+    def worker(i: int) -> None:
+        s = config.load_settings()
+        s.max_steps = 10 + (i % 20)
+        config.save_settings(s)
+        config.add_memory(f"fact-{i}")
+        config.save_run({"goal": f"task-{i}", "ok": True, "duration_s": 0.1})
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=12) as ex:
+        list(ex.map(worker, range(60)))
+
+    s_final = config.load_settings()
+    assert 10 <= s_final.max_steps <= 29
+    mem = config.load_memory()
+    assert len(mem) == 60, f"Lost memory entries due to race condition! Got {len(mem)}"
+    runs = config.list_runs(limit=100)
+    assert len(runs) == 60, f"Lost run logs due to filename collision! Got {len(runs)}"
+
+
+def test_r1_save_settings_bridge_no_attribute_injection() -> None:
+    from deskglide.app import DeskGlideBridge
