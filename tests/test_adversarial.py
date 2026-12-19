@@ -190,3 +190,52 @@ def test_r2_provider_malformed_and_error_responses(monkeypatch) -> None:
     monkeypatch.setattr(prov, "get_api_key", lambda _p: "fake-key")
     s = config.Settings(provider="gemini", model="gemini-flash-lite-latest")
 
+    # 1. Empty candidates array on 200 OK must not raise IndexError!
+    def h_empty(_req: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"candidates": []})
+
+    monkeypatch.setattr(prov, "_custom_client_override", httpx.Client(transport=httpx.MockTransport(h_empty)))
+    res = prov.call_vision_model(s, prompt_text="hi")
+    assert res["action"] == "ask_user"
+
+    # 2. Non-JSON 200 OK (proxy HTML error page) must raise clean RuntimeError, not raw JSONDecodeError
+    def h_html(_req: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, text="<html>502 Bad Gateway</html>")
+
+    monkeypatch.setattr(prov, "_custom_client_override", httpx.Client(transport=httpx.MockTransport(h_html)))
+    with pytest.raises(RuntimeError, match="non-JSON|invalid JSON|HTML|502"):
+        prov.call_vision_model(s, prompt_text="hi")
+
+    # 3. 401 Unauthorized MUST fail immediately without wasting retries or fallback models!
+    calls_401 = []
+
+    def h_401(req: httpx.Request) -> httpx.Response:
+        calls_401.append(req.url.path)
+        return httpx.Response(401, text="API key invalid")
+
+    monkeypatch.setattr(prov, "_custom_client_override", httpx.Client(transport=httpx.MockTransport(h_401)))
+    with pytest.raises(RuntimeError, match="401"):
+        prov.call_vision_model(s, prompt_text="hi")
+    assert len(calls_401) == 1, f"401 should NOT retry or fallback, got {len(calls_401)} calls"
+
+    # 4. 400 rejecting thinkingConfig strips thinkingConfig and succeeds!
+    seen_payloads = []
+
+    def h_think(req: httpx.Request) -> httpx.Response:
+        body = json.loads(req.content.decode("utf-8"))
+        seen_payloads.append(body)
+        if "thinkingConfig" in body.get("generationConfig", {}):
+            return httpx.Response(400, text="Unknown field thinkingConfig")
+        return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": '{"action":"done","message":"stripped"}'}]}}]})
+
+    monkeypatch.setattr(prov, "_custom_client_override", httpx.Client(transport=httpx.MockTransport(h_think)))
+    assert prov.call_vision_model(s, prompt_text="hi")["message"] == "stripped"
+    assert len(seen_payloads) == 2
+
+    # 5. OpenAI-compatible response with content: null or choices: [] must not crash with AttributeError/TypeError
+    s_oai = config.Settings(provider="openai", model="gpt-4.1-mini")
+
+    def h_oai_null(_req: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"choices": [{"message": {"content": None}}]})
+
+    monkeypatch.setattr(prov, "_custom_client_override", httpx.Client(transport=httpx.MockTransport(h_oai_null)))
