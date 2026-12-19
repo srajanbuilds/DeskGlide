@@ -94,3 +94,51 @@ def test_r1_concurrent_config_and_memory_writes(tmp_path: Path, monkeypatch) -> 
 
 def test_r1_save_settings_bridge_no_attribute_injection() -> None:
     from deskglide.app import DeskGlideBridge
+
+    dummy_settings = config.Settings()
+    dummy_app = SimpleNamespace(
+        settings=dummy_settings,
+        live=SimpleNamespace(settings=dummy_settings),
+        sync_mcp_http=lambda: None,
+    )
+    bridge = DeskGlideBridge(dummy_app)
+    orig_ensure = dummy_settings.ensure_defaults
+    bridge.save_settings({"__class__": "hacked", "ensure_defaults": "boom", "nonexistent_evil": 123, "max_steps": "not_an_int"})
+    assert dummy_settings.ensure_defaults == orig_ensure
+    assert not hasattr(dummy_settings, "nonexistent_evil")
+    assert isinstance(dummy_settings.max_steps, int), f"max_steps got polluted with {type(dummy_settings.max_steps)}"
+
+
+def test_r1_open_url_bridge_rejects_bad_schemes() -> None:
+    from deskglide.app import DeskGlideBridge
+
+    opened = []
+    import webbrowser
+    orig = webbrowser.open
+    webbrowser.open = lambda u: opened.append(u)
+    try:
+        bridge = DeskGlideBridge(SimpleNamespace())
+        bridge.open_url("javascript:alert(1)")
+        bridge.open_url("file:///C:/Windows/System32/cmd.exe")
+        bridge.open_url("https://aistudio.google.com/apikey")
+        assert opened == ["https://aistudio.google.com/apikey"]
+    finally:
+        webbrowser.open = orig
+
+
+# ==============================================================================
+# ROUND 2: Parser, Math Fast-Path, & Provider Failure Fuzzing
+# ==============================================================================
+
+
+def test_r2_math_parser_edge_cases_and_false_positives() -> None:
+    from deskglide.skills import try_parse_math
+
+    # Valid tricky expressions
+    assert try_parse_math("((2 + 3) * 4) minus 5") == ("((2+3)*4)-5", "15")
+    assert try_parse_math("-5 plus 12") == ("-5+12", "7")
+    assert try_parse_math("10 minus -3") == ("10--3", "13")
+    assert try_parse_math("25% of 80") == ("25/100*80", "20")
+    assert try_parse_math("100 ÷ 4") == ("100/4", "25")
+
+    # MUST return None (never crash, never trigger Calculator on non-math!)
