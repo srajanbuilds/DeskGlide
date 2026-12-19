@@ -142,3 +142,51 @@ def test_r2_math_parser_edge_cases_and_false_positives() -> None:
     assert try_parse_math("100 ÷ 4") == ("100/4", "25")
 
     # MUST return None (never crash, never trigger Calculator on non-math!)
+    for bad in [
+        "1 / 0",
+        "9 ** 999999",
+        "999999999999999999999999999999 ** 99",
+        "2026-12-21",              # ISO date MUST NOT launch Calculator!
+        "2024-01-15",              # Date!
+        "555-123-4567",            # Phone number!
+        "123-4567",                # Partial phone!
+        "open chrome 2026-12-21",
+        "100-200 words",
+        "__import__('os').system('calc')",
+        "1 + 2" * 500,             # DoS depth/size
+    ]:
+        res = try_parse_math(bad)
+        assert res is None, f"Math parser misfired on {bad!r}: {res}"
+
+
+def test_r2_extract_json_adversarial() -> None:
+    from deskglide.providers import _extract_json
+
+    # Nested braces inside string values
+    obj = _extract_json('Sure: {"action":"type","text":"hello {world}","reason":"ok"} hope that helps!')
+    assert obj["action"] == "type" and obj["text"] == "hello {world}"
+
+    # Truncated JSON must not raise
+    obj2 = _extract_json('{"action":"click","x":100')
+    assert obj2["action"] == "ask_user"
+
+    # JSON array must not crash or pass non-dict
+    obj3 = _extract_json('[{"action":"click"}]')
+    assert obj3["action"] == "ask_user"
+
+    # Code fence with trailing text and uppercase JSON tag
+    obj4 = _extract_json('Here you go:\n```JSON\n{"action":"done","message":"ok"}\n```\nBye!')
+    assert obj4 == {"action": "done", "message": "ok"}
+
+    # Empty / whitespace / null
+    assert _extract_json("")["action"] == "ask_user"
+    assert _extract_json("null")["action"] == "ask_user"
+
+
+def test_r2_provider_malformed_and_error_responses(monkeypatch) -> None:
+    import httpx
+    import deskglide.providers as prov
+
+    monkeypatch.setattr(prov, "get_api_key", lambda _p: "fake-key")
+    s = config.Settings(provider="gemini", model="gemini-flash-lite-latest")
+
