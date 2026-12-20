@@ -25,3 +25,10 @@ Built from scratch in Python + Microsoft Edge WebView2 (`pywebview`) + native Wi
   - Confirmation modal before risky actions (send, delete, pay, shutdown, etc.)
   - **Share one app only** and **off-limits app blocklist** (blacked out in screenshots)
   - API keys stored in **Windows Credential Manager** (`keyring`), never plaintext files
+  - History & memory stored locally in `%USERPROFILE%\.deskglide` (screenshots are never saved)
+- **Built-in MCP Server:** Connect Claude Code, Cursor, or Codex over stdio (`python -m deskglide --mcp`) or loopback HTTP (`127.0.0.1` + Bearer token + Origin rejection).
+- **Smart Skills:**
+  - **Chess mode:** `"play chess and win"`, `"play this game"`, `"knight to f3"`, `"castle"` — reads move lists via UIA or vision, enforces 100% legal moves with `python-chess`, uses a fast built-in alpha-beta engine (or **Stockfish** automatically if installed), waits for opponent replies, and verifies every move on screen.
+  - **Calculator fast-path:** `"12 percent of 250"`, `"52 plus 96"` — computes and types directly into Calculator in one shot.
+  - Pre-click UI element re-verification, replace-on-type, and loop prevention.
+- **Offline Demo Mode:** Test the overlay and agent pipeline without any API key.
