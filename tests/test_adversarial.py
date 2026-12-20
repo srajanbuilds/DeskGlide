@@ -335,3 +335,51 @@ def test_r3_chess_engine_never_crashes_on_terminal_or_en_passant_or_promotion() 
     # Promotion position: engine should strongly prefer promoting to Queen
     b_promo = chess.Board("7k/4P3/6K1/8/8/8/8/8 w - - 0 1")
     mp = pick_best_move(b_promo, time_limit=0.6, depth=2)
+    assert mp in b_promo.legal_moves and mp.promotion == chess.QUEEN
+
+    # Stalemate position raises ValueError instead of returning an illegal move
+    b_only = chess.Board("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1")
+    assert b_only.is_stalemate()
+    with pytest.raises(ValueError):
+        pick_best_move(b_only)
+
+
+def test_r3_board_region_hash_sensitivity_and_oob_safety() -> None:
+    import base64, io
+    from PIL import Image, ImageDraw
+    from deskglide.chess_skill import board_region_hash
+
+    def make_shot(draw_dot: bool) -> dict:
+        img = Image.new("RGB", (600, 600), (240, 217, 181))
+        d = ImageDraw.Draw(img)
+        if draw_dot:
+            d.rectangle([150, 150, 195, 195], fill=(30, 30, 30))
+        buf = io.BytesIO()
+        img.save(buf, format="JPEG", quality=90)
+        return {
+            "b64_jpeg": base64.b64encode(buf.getvalue()).decode("ascii"),
+            "screen_left": 0,
+            "screen_top": 0,
+            "scale": 1.0,
+        }
+
+    h1 = board_region_hash((100, 100, 500, 500), make_shot(False))
+    h2 = board_region_hash((100, 100, 500, 500), make_shot(False))
+    h3 = board_region_hash((100, 100, 500, 500), make_shot(True))
+    assert h1 == h2 and h1 != h3 and len(h1) > 0
+
+    # Completely out-of-bounds bbox must return "" instead of crashing
+    assert board_region_hash((900, 900, 1200, 1200), make_shot(False)) == ""
+
+
+def test_r3_detect_board_with_vision_bad_coords(monkeypatch) -> None:
+    from deskglide import chess_skill as cs
+
+    # Non-numeric / inverted / tiny bbox must return None safely instead of crashing
+    shot = {"width": 1000, "height": 800, "screen_left": 0, "screen_top": 0, "scale": 1.0, "b64_jpeg": "AA=="}
+    for bad_resp in [
+        {"found": True, "x1": 500, "y1": 500, "x2": 100, "y2": 100},  # inverted
+        {"found": True, "x1": "bad", "y1": 0, "x2": 500, "y2": 500},  # non-numeric
+        {"found": True},                                               # missing keys
+        {"found": False},
+    ]:
