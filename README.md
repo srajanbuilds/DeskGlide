@@ -53,3 +53,10 @@ python -m deskglide --run "calculate 12 percent of 250"
 
 # Start MCP server over stdio (for Claude Code / Cursor / Codex)
 python -m deskglide --mcp
+
+# Start MCP server over loopback HTTP (prints Bearer token)
+python -m deskglide --mcp-http --port 47821
+```
+
+## Run Tests
+
