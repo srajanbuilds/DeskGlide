@@ -383,3 +383,51 @@ def test_r3_detect_board_with_vision_bad_coords(monkeypatch) -> None:
         {"found": True},                                               # missing keys
         {"found": False},
     ]:
+        monkeypatch.setattr(cs, "call_vision_model", lambda *_a, _r=bad_resp, **_k: _r)
+        assert cs.detect_board_with_vision(config.Settings(), shot) is None
+
+
+# ==============================================================================
+# ROUND 4: Capture Privacy Blackout, Multi-Monitor Math, & Agent Deadlocks
+# ==============================================================================
+
+
+def test_r4_img_xy_negative_multimonitor_and_dpi() -> None:
+    from deskglide.screen import img_xy_to_screen
+
+    # Secondary monitor placed LEFT of primary (negative screen_left) at 1.5x scale down to 0.5x JPEG
+    shot = {"screen_left": -1920, "screen_top": -100, "scale": 0.5}
+    assert img_xy_to_screen(0, 0, shot) == (-1920, -100)
+    assert img_xy_to_screen(960, 540, shot) == (0, 980)
+    # Zero scale guard must not raise ZeroDivisionError!
+    shot_zero = {"screen_left": 0, "screen_top": 0, "scale": 0.0}
+    assert img_xy_to_screen(100, 200, shot_zero) == (100, 200)
+
+
+def test_r4_privacy_blackout_actually_blacks_out_pixels(monkeypatch) -> None:
+    import base64, io
+    import numpy as np
+    from PIL import Image
+    from deskglide import screen as scr
+    from deskglide.win32_core import WindowInfo
+
+    # Fake 400x300 pure white screenshot
+    class _FakeRaw:
+        size = (400, 300)
+        bgra = bytes([255, 255, 255, 255]) * (400 * 300)
+
+    class _FakeMSS:
+        monitors = [{"left": 0, "top": 0, "width": 400, "height": 300}, {"left": 0, "top": 0, "width": 400, "height": 300}]
+        def grab(self, _mon): return _FakeRaw()
+
+    monkeypatch.setattr(scr, "_get_mss", lambda: _FakeMSS())
+    fake_wins = [
+        WindowInfo(hwnd=1, title="Bitwarden Vault", pid=100, process_name="bitwarden.exe", rect=(50, 50, 200, 200), elevated=False),
+        WindowInfo(hwnd=2, title="Notepad - notes", pid=101, process_name="notepad.exe", rect=(220, 40, 380, 250), elevated=False),
+    ]
+    monkeypatch.setattr(scr, "list_visible_windows", lambda: fake_wins)
+
+    # 1. Blocked app MUST actually paint dark pixels over (50,50)-(200,200) while leaving Notepad white!
+    shot = scr.capture_screen(blocked_apps=["bitwarden"], max_width=400, quality=95)
+    assert shot["redacted_windows"] == 1
+    arr = np.asarray(Image.open(io.BytesIO(base64.b64decode(shot["b64_jpeg"]))))
