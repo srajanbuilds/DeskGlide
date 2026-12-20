@@ -431,3 +431,52 @@ def test_r4_privacy_blackout_actually_blacks_out_pixels(monkeypatch) -> None:
     shot = scr.capture_screen(blocked_apps=["bitwarden"], max_width=400, quality=95)
     assert shot["redacted_windows"] == 1
     arr = np.asarray(Image.open(io.BytesIO(base64.b64decode(shot["b64_jpeg"]))))
+    assert arr[100, 100].mean() < 35, f"Bitwarden region was NOT blacked out! mean={arr[100, 100].mean()}"
+    assert arr[100, 300].mean() > 240, "Unblocked Notepad region got corrupted!"
+
+    # 2. Single-app share MUST black out everything OUTSIDE Notepad!
+    shot_share = scr.capture_screen(shared_app="notepad", max_width=400, quality=95)
+    arr2 = np.asarray(Image.open(io.BytesIO(base64.b64decode(shot_share["b64_jpeg"]))))
+    assert arr2[100, 100].mean() < 20, "Outside shared app was NOT blacked out!"
+    assert arr2[100, 300].mean() > 240, "Shared app region was NOT preserved!"
+
+    # 3. Single-app share when app isn't open MUST return completely black frame & redacted_windows == -1
+    shot_missing = scr.capture_screen(shared_app="nonexistent_app", max_width=400, quality=95)
+    assert shot_missing["redacted_windows"] == -1
+    arr3 = np.asarray(Image.open(io.BytesIO(base64.b64decode(shot_missing["b64_jpeg"]))))
+    assert arr3.mean() < 10
+
+
+def test_r4_agent_loop_breaker_steering_confirm_and_stop_no_deadlock(monkeypatch, tmp_path: Path) -> None:
+    import time
+    from deskglide import agent as ag_mod
+    from deskglide import config as cfg
+
+    monkeypatch.setattr(cfg, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(cfg, "RUNS_DIR", tmp_path / "runs")
+    monkeypatch.setattr(cfg, "MEMORY_FILE", tmp_path / "memory.json")
+
+    fake_ctx = {
+        "foreground": {"hwnd": 1, "title": "Notepad", "process_name": "notepad.exe", "elevated": False},
+        "foreground_blocked": False,
+        "windows": [],
+        "elements": [{"id": 1, "type": "Button", "name": "OK", "center": [50, 50]}],
+        "screenshot": {"b64_jpeg": "AA==", "width": 800, "height": 600, "screen_left": 0, "screen_top": 0, "scale": 1.0},
+    }
+    monkeypatch.setattr(ag_mod, "get_screen_context", lambda **_k: fake_ctx)
+    monkeypatch.setattr(ag_mod, "read_ui_elements", lambda *_a, **_k: fake_ctx["elements"])
+    monkeypatch.setattr(ag_mod, "click_at", lambda *_a, **_k: None)
+    monkeypatch.setattr(ag_mod, "speak_async", lambda *_a, **_k: None)
+    monkeypatch.setattr(ag_mod.time, "sleep", lambda _s: None)
+
+    events = []
+    s = cfg.Settings(tts_enabled=False, show_overlay=False, confirm_risky=True, max_steps=10)
+    a = ag_mod.DesktopAgent(get_settings=lambda: s, on_event=events.append, overlay=None)
+
+    # 1. Duplicate-action loop breaker must stop after 3 identical clicks!
+    monkeypatch.setattr(ag_mod, "call_vision_model", lambda *_a, **_k: {"action": "click", "element_id": 1, "element_name": "OK", "reason": "ok"})
+    a.start_task("stuck task")
+    t0 = time.monotonic()
+    while a.running and time.monotonic() - t0 < 3.0:
+        time.sleep(0.02)
+    assert not a.running
