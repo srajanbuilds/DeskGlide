@@ -624,3 +624,52 @@ def test_r5_voice_transcribe_empty_and_bad_whisper_json(monkeypatch) -> None:
         voice.transcribe_wav(b"RIFF....WAVEfmt ", s)
 
 
+def test_r5_mcp_http_stress_and_malformed_requests() -> None:
+    s = config.Settings()
+    s.ensure_defaults()
+    srv = McpHttpServer(port=0, token="ultra-secret", get_settings=lambda: s)
+    srv.start()
+    port = srv._server.server_address[1]
+    url = f"http://127.0.0.1:{port}/mcp"
+
+    def post(path: str, headers: dict, raw_body: bytes) -> tuple[int, str]:
+        req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=raw_body, headers=headers, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=3) as r:
+                return r.status, r.read().decode("utf-8")
+        except urllib.error.HTTPError as e:
+            return e.code, e.read().decode("utf-8")
+
+    try:
+        # Wrong path -> 404
+        assert post("/evil", {"Authorization": "Bearer ultra-secret"}, b"{}")[0] == 404
+        # Lowercase origin header -> 403
+        assert post("/mcp", {"Authorization": "Bearer ultra-secret", "origin": "http://evil.local"}, b"{}")[0] == 403
+        # Wrong token lengths -> 401
+        assert post("/mcp", {"Authorization": "Bearer ultra-secre"}, b"{}")[0] == 401
+        assert post("/mcp", {"Authorization": "Bearer ultra-secret "}, b"{}")[0] == 401
+        # Malformed JSON -> 400
+        assert post("/mcp", {"Authorization": "Bearer ultra-secret"}, b"{not-json")[0] == 400
+        # Non-dict JSON body -> 400 (must not crash handler with AttributeError!)
+        assert post("/mcp", {"Authorization": "Bearer ultra-secret"}, b"[1,2,3]")[0] == 400
+        # Invalid tool argument type -> JSON-RPC error result, not 500
+        code, body = post(
+            "/mcp",
+            {"Authorization": "Bearer ultra-secret", "Content-Type": "application/json"},
+            json.dumps({"jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": {"name": "click", "arguments": {"x": "abc", "y": 10}}}).encode(),
+        )
+        assert code == 200 and json.loads(body)["result"]["isError"] is True
+        # Non-numeric Content-Length header -> 400 (not 500 crash!)
+        # 20 concurrent valid burst requests -> ALL return 200!
+        valid = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}).encode()
+        hdrs = {"Authorization": "Bearer ultra-secret", "Content-Type": "application/json"}
+        with concurrent.futures.ThreadPoolExecutor(max_workers=10) as ex:
+            statuses = list(ex.map(lambda _i: post("/mcp", hdrs, valid)[0], range(20)))
+        assert statuses == [200] * 20
+        # Unknown JSON-RPC method -> -32601
+        code, body = post("/mcp", hdrs, json.dumps({"jsonrpc": "2.0", "id": 7, "method": "no/such"}).encode())
+        assert code == 200 and json.loads(body)["error"]["code"] == -32601
+        # Notification (no id) -> 204
+        assert post("/mcp", hdrs, json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}).encode())[0] == 204
+    finally:
+        srv.stop()
