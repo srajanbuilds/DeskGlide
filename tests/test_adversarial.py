@@ -480,3 +480,51 @@ def test_r4_agent_loop_breaker_steering_confirm_and_stop_no_deadlock(monkeypatch
     while a.running and time.monotonic() - t0 < 3.0:
         time.sleep(0.02)
     assert not a.running
+    assert any("repeating" in str(e.get("message", "")).lower() for e in events if e.get("type") == "done")
+
+    # 2. stop() while waiting inside confirmation modal MUST unblock immediately (zero deadlock!)
+    events.clear()
+    monkeypatch.setattr(
+        ag_mod,
+        "call_vision_model",
+        lambda *_a, **_k: {"action": "click", "x": 10, "y": 10, "reason": "Delete everything"},
+    )
+    a.start_task("delete stuff")
+    t0 = time.monotonic()
+    while not any(e.get("type") == "confirm" for e in events) and time.monotonic() - t0 < 2.0:
+        time.sleep(0.02)
+    assert any(e.get("type") == "confirm" for e in events)
+    a.stop("Esc x2")
+    t0 = time.monotonic()
+    while a.running and time.monotonic() - t0 < 2.0:
+        time.sleep(0.02)
+    assert not a.running, "DEADLOCK: agent failed to stop while awaiting confirm modal!"
+
+    # 3. confirm_risky Deny stops cleanly without executing click
+    events.clear()
+    clicked = []
+    monkeypatch.setattr(ag_mod, "click_at", lambda *_a, **_k: clicked.append(1))
+    a.start_task("delete again")
+    t0 = time.monotonic()
+    while not any(e.get("type") == "confirm" for e in events) and time.monotonic() - t0 < 2.0:
+        time.sleep(0.02)
+    a.respond_confirm(False)
+    t0 = time.monotonic()
+    while a.running and time.monotonic() - t0 < 2.0:
+        time.sleep(0.02)
+    assert not a.running and clicked == []
+
+    # 4. Mid-task steering injects steering text into next prompt!
+    events.clear()
+    prompts_seen = []
+
+    def fake_llm(_s, prompt_text="", **_k):
+        prompts_seen.append(prompt_text)
+        if len(prompts_seen) == 1:
+            return {"action": "wait", "seconds": 0.2, "reason": "wait"}
+        return {"action": "done", "message": "steered!"}
+
+    monkeypatch.setattr(ag_mod, "call_vision_model", fake_llm)
+    a.start_task("open notepad")
+    a.steer("actually open calculator")
+    t0 = time.monotonic()
