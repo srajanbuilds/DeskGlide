@@ -46,3 +46,10 @@ Built from scratch in Python + Microsoft Edge WebView2 (`pywebview`) + native Wi
 python -m deskglide
 
 # Run offline demo headlessly
+python -m deskglide --demo
+
+# Run a single command from CLI
+python -m deskglide --run "calculate 12 percent of 250"
+
+# Start MCP server over stdio (for Claude Code / Cursor / Codex)
+python -m deskglide --mcp
