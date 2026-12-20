@@ -39,3 +39,10 @@ Built from scratch in Python + Microsoft Edge WebView2 (`pywebview`) + native Wi
 2. Click **Demo** to test immediately without an API key.
 3. Open **Settings**, paste a free [Google Gemini key](https://aistudio.google.com/apikey) (or choose **Ollama** for fully offline use), and click **Save**.
 
+## CLI & MCP Usage
+
+```powershell
+# Launch the floating HUD app
+python -m deskglide
+
+# Run offline demo headlessly
