@@ -32,3 +32,10 @@ Built from scratch in Python + Microsoft Edge WebView2 (`pywebview`) + native Wi
   - **Calculator fast-path:** `"12 percent of 250"`, `"52 plus 96"` — computes and types directly into Calculator in one shot.
   - Pre-click UI element re-verification, replace-on-type, and loop prevention.
 - **Offline Demo Mode:** Test the overlay and agent pipeline without any API key.
+
+## Quick Start
+
+1. Double-click `launch_deskglide.bat` (or run `python -m deskglide` inside this folder).
+2. Click **Demo** to test immediately without an API key.
+3. Open **Settings**, paste a free [Google Gemini key](https://aistudio.google.com/apikey) (or choose **Ollama** for fully offline use), and click **Save**.
+
