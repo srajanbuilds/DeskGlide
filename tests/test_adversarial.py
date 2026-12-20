@@ -287,3 +287,51 @@ def test_r3_chess_illegal_and_ambiguous_moves() -> None:
     b_dis = chess.Board("4k3/8/8/8/8/5N2/8/1N2K3 w - - 0 1")
     m = parse_named_move("Nbd2", b_dis)
     assert m is not None and m.from_square == chess.B1 and m.to_square == chess.D2
+    m2 = parse_named_move("Nfd2", b_dis)
+    assert m2 is not None and m2.from_square == chess.F3 and m2.to_square == chess.D2
+
+    # Pawn promotion ("e8=Q" and "e7e8q")
+    b_promo = chess.Board("k7/4P3/8/8/8/8/8/4K3 w - - 0 1")
+    mp = parse_named_move("e8=Q", b_promo)
+    assert mp is not None and mp.promotion == chess.QUEEN
+    mp2 = parse_named_move("e7e8q", b_promo)
+    assert mp2 is not None and mp2.promotion == chess.QUEEN
+
+
+def test_r3_chess_move_list_weird_formats_and_corrupt_tokens() -> None:
+    from deskglide.chess_skill import extract_san_tokens_from_uia, reconstruct_board_from_moves
+
+    # Move numbers glued directly to SAN ("1.e4", "2...Nc6"), check/mate symbols, result tokens, junk
+    uia = [
+        {"name": "1.e4"},
+        {"name": "e5"},
+        {"name": "2. Nf3"},
+        {"name": "2...Nc6"},
+        {"name": "Clock 4:59"},
+        {"name": "3. Bb5"},
+        {"name": "a6"},
+        {"name": "1-0"},
+        {"name": "ILLEGAL_JUNK"},
+    ]
+    tokens = extract_san_tokens_from_uia(uia)
+    board, count = reconstruct_board_from_moves(tokens)
+    assert count == 6, f"Expected 6 moves parsed from messy UIA, got {count}: {tokens}"
+    assert board.fen().startswith("r1bqkbnr/1ppp1ppp/p1n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w")
+
+    # Board reconstruction must NOT throw on duplicate/corrupt move mid-stream
+    b2, c2 = reconstruct_board_from_moves(["e4", "e5", "Qxh1", "Nc3"])
+    assert c2 == 2 and len(b2.move_stack) == 2
+
+
+def test_r3_chess_engine_never_crashes_on_terminal_or_en_passant_or_promotion() -> None:
+    import chess
+    from deskglide.chess_skill import pick_best_move
+
+    # En passant capture legal & handled cleanly
+    b_ep = chess.Board("rnbqkbnr/ppp1p1pp/8/3pPp2/8/8/PPPP1PPP/RNBQKBNR w KQkq f6 0 3")
+    mv = pick_best_move(b_ep, time_limit=0.5, depth=2)
+    assert mv in b_ep.legal_moves
+
+    # Promotion position: engine should strongly prefer promoting to Queen
+    b_promo = chess.Board("7k/4P3/6K1/8/8/8/8/8 w - - 0 1")
+    mp = pick_best_move(b_promo, time_limit=0.6, depth=2)
