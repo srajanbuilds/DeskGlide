@@ -164,10 +164,87 @@ def test_mcp_jsonrpc_and_http_security() -> None:
 
 
 def test_stale_model_auto_migration() -> None:
-    s = Settings(provider="gemini", model="gemini-2.5-flash", live_model="gemini-2.5-flash-native-audio-preview-12-2025")
+    s = Settings(provider="gemini", model="gemini-1.5-flash", live_model="gemini-2.5-flash-native-audio-preview-12-2025")
     s.ensure_defaults()
     assert s.model == "gemini-flash-lite-latest"
     assert s.live_model == "gemini-3.1-flash-live-preview"
+    # Explicitly selecting gemini-2.5-flash must be preserved
+    s2 = Settings(provider="gemini", model="gemini-2.5-flash")
+    s2.ensure_defaults()
+    assert s2.model == "gemini-2.5-flash"
+
+
+def test_mcp_guardrails_all_mutating_tools(monkeypatch) -> None:
+    from deskglide import mcp_server as ms
+    from deskglide.win32_core import WindowInfo
+
+    s = Settings()
+    s.ensure_defaults()
+    # Dangerous open_app targets must be blocked even in MCP mode
+    for bad in ["javascript:alert(1)", "file:///etc/passwd", "cmd /c format c:"]:
+        res = ms.dispatch_tool("open_app", {"target": bad}, s)
+        assert res.get("isError") is True, f"MCP open_app allowed {bad}"
+
+    # Elevated foreground window must block press_key, hotkey, scroll, and drag
+    elev_win = WindowInfo(hwnd=1, title="Admin CMD", pid=99, process_name="cmd.exe", rect=(0, 0, 500, 500), elevated=True)
+    monkeypatch.setattr(ms, "get_foreground_window_info", lambda: elev_win)
+    assert ms.dispatch_tool("press_key", {"key": "enter"}, s).get("isError") is True
+    assert ms.dispatch_tool("hotkey", {"keys": "ctrl+c"}, s).get("isError") is True
+    assert ms.dispatch_tool("scroll", {"x": 100, "y": 100}, s).get("isError") is True
+    assert ms.dispatch_tool("drag", {"x1": 10, "y1": 10, "x2": 50, "y2": 50}, s).get("isError") is True
+
+
+def test_agent_enforces_preview_and_teach_modes(monkeypatch, tmp_path) -> None:
+    import time
+    from deskglide import agent as ag_mod
+    from deskglide import config as cfg
+
+    monkeypatch.setattr(cfg, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(cfg, "RUNS_DIR", tmp_path / "runs")
+    monkeypatch.setattr(cfg, "MEMORY_FILE", tmp_path / "memory.json")
+    monkeypatch.setattr(ag_mod, "speak_async", lambda *_a, **_k: None)
+    monkeypatch.setattr(ag_mod.time, "sleep", lambda _s: None)
+    clicked = []
+    monkeypatch.setattr(ag_mod, "click_at", lambda *_a, **_k: clicked.append(1))
+    fake_ctx = {
+        "foreground": {"hwnd": 1, "title": "Notepad", "process_name": "notepad.exe", "elevated": False},
+        "foreground_blocked": False,
+        "windows": [],
+        "elements": [{"id": 1, "type": "Button", "name": "Save", "rect": [10, 10, 80, 40], "center": [45, 25]}],
+        "screenshot": {"b64_jpeg": "AA==", "width": 800, "height": 600, "screen_left": 0, "screen_top": 0, "scale": 1.0},
+    }
+    monkeypatch.setattr(ag_mod, "get_screen_context", lambda **_k: fake_ctx)
+    monkeypatch.setattr(ag_mod, "read_ui_elements", lambda *_a, **_k: fake_ctx["elements"])
+    calls = []
+    def fake_llm(*_a, **_k):
+        calls.append(1)
+        if len(calls) == 1:
+            return {"action": "click", "element_id": 1, "element_name": "Save", "reason": "Save file"}
+        return {"action": "done", "message": "done"}
+    monkeypatch.setattr(ag_mod, "call_vision_model", fake_llm)
+
+    s = cfg.Settings(mode="preview", tts_enabled=False, show_overlay=False, confirm_risky=False)
+    a = ag_mod.DesktopAgent(get_settings=lambda: s, on_event=lambda _e: None, overlay=None)
+    a.start_task("save file")
+    t0 = time.monotonic()
+    while a.running and time.monotonic() - t0 < 2.0:
+        time.sleep(0.02)
+    assert clicked == [], "Preview mode executed a physical click!"
+
+
+def test_multimonitor_selection(monkeypatch) -> None:
+    from deskglide import screen as scr
+    from deskglide.win32_core import WindowInfo
+
+    mons = [
+        {"left": 0, "top": 0, "width": 3840, "height": 1080},
+        {"left": 0, "top": 0, "width": 1920, "height": 1080},
+        {"left": 1920, "top": 0, "width": 1920, "height": 1080},
+    ]
+    win_on_mon2 = WindowInfo(hwnd=1, title="Code", pid=1, process_name="code.exe", rect=(2100, 100, 3200, 900), elevated=False)
+    monkeypatch.setattr(scr, "get_foreground_window_info", lambda: win_on_mon2)
+    assert scr._select_monitor_index(mons, None) == 2
+    assert scr._select_monitor_index(mons, 1) == 1
 
 
 def test_provider_retry_and_fallback_mocked(monkeypatch) -> None:

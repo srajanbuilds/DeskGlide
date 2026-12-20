@@ -203,23 +203,41 @@ def dispatch_tool(
         return {"content": [{"type": "text", "text": f"Typed {len(text)} chars"}]}
 
     if name == "press_key":
-        ok = press_key(str(args["key"]))
-        return {"isError": not ok, "content": [{"type": "text", "text": f"Pressed {args['key']}" if ok else f"Unknown key: {args['key']}"}]}
+        key = str(args["key"])
+        guard = evaluate_action({"action": "press_key", "key": key}, foreground_title=fg_title, foreground_elevated=fg_elev, confirm_risky=False)
+        if not guard.allowed:
+            return {"isError": True, "content": [{"type": "text", "text": guard.blocked_reason}]}
+        ok = press_key(key)
+        return {"isError": not ok, "content": [{"type": "text", "text": f"Pressed {key}" if ok else f"Unknown key: {key}"}]}
 
     if name == "hotkey":
-        ok = press_hotkey(str(args["keys"]))
-        return {"isError": not ok, "content": [{"type": "text", "text": f"Pressed {args['keys']}" if ok else f"Unknown hotkey: {args['keys']}"}]}
+        keys = str(args["keys"])
+        guard = evaluate_action({"action": "hotkey", "keys": keys}, foreground_title=fg_title, foreground_elevated=fg_elev, confirm_risky=False)
+        if not guard.allowed:
+            return {"isError": True, "content": [{"type": "text", "text": guard.blocked_reason}]}
+        ok = press_hotkey(keys)
+        return {"isError": not ok, "content": [{"type": "text", "text": f"Pressed {keys}" if ok else f"Unknown hotkey: {keys}"}]}
 
     if name == "scroll":
+        guard = evaluate_action({"action": "scroll"}, foreground_title=fg_title, foreground_elevated=fg_elev, confirm_risky=False)
+        if not guard.allowed:
+            return {"isError": True, "content": [{"type": "text", "text": guard.blocked_reason}]}
         scroll_at(int(args["x"]), int(args["y"]), dy=int(args.get("dy", -4)), dx=int(args.get("dx", 0)))
         return {"content": [{"type": "text", "text": "Scrolled"}]}
 
     if name == "drag":
+        guard = evaluate_action({"action": "drag"}, foreground_title=fg_title, foreground_elevated=fg_elev, confirm_risky=False)
+        if not guard.allowed:
+            return {"isError": True, "content": [{"type": "text", "text": guard.blocked_reason}]}
         drag_between(int(args["x1"]), int(args["y1"]), int(args["x2"]), int(args["y2"]), glide=settings.glide_cursor)
         return {"content": [{"type": "text", "text": "Dragged"}]}
 
     if name == "open_app":
-        msg = open_target(resolve_app_target(str(args["target"])))
+        raw_target = str(args["target"])
+        guard = evaluate_action({"action": "open_app", "target": raw_target}, foreground_title=fg_title, foreground_elevated=fg_elev, confirm_risky=False)
+        if not guard.allowed or guard.requires_confirm:
+            return {"isError": True, "content": [{"type": "text", "text": guard.blocked_reason or guard.risk_reason}]}
+        msg = open_target(resolve_app_target(raw_target))
         return {"content": [{"type": "text", "text": msg}]}
 
     if name == "annotate":

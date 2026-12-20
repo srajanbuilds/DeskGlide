@@ -48,13 +48,31 @@ def _get_mss() -> mss.MSS:
     return inst
 
 
+def _select_monitor_index(monitors: list[dict[str, int]], monitor_index: int | None) -> int:
+    if monitor_index is not None:
+        return monitor_index if 0 <= monitor_index < len(monitors) else 1
+    if len(monitors) > 2:
+        try:
+            fg = get_foreground_window_info()
+            if fg:
+                cx = (fg.rect[0] + fg.rect[2]) // 2
+                cy = (fg.rect[1] + fg.rect[3]) // 2
+                for i in range(1, len(monitors)):
+                    m = monitors[i]
+                    if m["left"] <= cx < m["left"] + m["width"] and m["top"] <= cy < m["top"] + m["height"]:
+                        return i
+        except Exception:
+            pass
+    return 1 if len(monitors) > 1 else 0
+
+
 def capture_screen(
     *,
     blocked_apps: list[str] | None = None,
     shared_app: str = "",
     max_width: int = 1024,
     quality: int = 65,
-    monitor_index: int = 1,
+    monitor_index: int | None = None,
 ) -> dict[str, Any]:
     """Capture screen as JPEG base64 with privacy blackout and optional single-app crop/mask."""
     blocked_lower = [b.strip().lower() for b in (blocked_apps or []) if b.strip()]
@@ -62,7 +80,7 @@ def capture_screen(
 
     sct = _get_mss()
     monitors = sct.monitors
-    idx = monitor_index if 0 <= monitor_index < len(monitors) else 1
+    idx = _select_monitor_index(monitors, monitor_index)
     mon = monitors[idx]
     raw = sct.grab(mon)
     img = Image.frombytes("RGB", raw.size, raw.bgra, "raw", "BGRX")

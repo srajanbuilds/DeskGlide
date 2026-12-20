@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import os
 import threading
+import time
 import webbrowser
 from dataclasses import asdict
 from pathlib import Path
@@ -31,7 +33,7 @@ from deskglide.overlay import ScreenOverlay
 from deskglide.providers import test_provider_connection
 from deskglide.tray import TrayIcon
 from deskglide.voice import VoiceRecorder, transcribe_wav
-from deskglide.win32_core import enable_dpi_awareness, list_visible_windows
+from deskglide.win32_core import enable_dpi_awareness, exclude_window_from_capture, list_visible_windows
 
 UI_DIR = Path(__file__).parent / "ui"
 
@@ -113,6 +115,18 @@ class DeskGlideBridge:
 
     def list_windows(self) -> list[dict[str, Any]]:
         return [w.to_dict() for w in list_visible_windows()[:30]]
+
+    def toggle_pin_task(self, goal: str) -> list[str]:
+        g = (goal or "").strip()
+        s = self._app.settings
+        if not g:
+            return list(s.pinned_tasks)
+        if g in s.pinned_tasks:
+            s.pinned_tasks = [x for x in s.pinned_tasks if x != g]
+        else:
+            s.pinned_tasks = ([g] + [x for x in s.pinned_tasks if x != g])[:12]
+        save_settings(s)
+        return list(s.pinned_tasks)
 
     def run_task(self, goal: str, demo: bool = False) -> dict[str, Any]:
         ok = self._app.agent.start_task(goal, demo=demo)
@@ -312,6 +326,15 @@ class DeskGlideApp:
             background_color="#0b101b",
         )
         try:
-            webview.start(gui="edgechromium", debug=False)
+            webview.start(self._exclude_hud_from_capture, gui="edgechromium", debug=False)
         finally:
             self.shutdown()
+
+    def _exclude_hud_from_capture(self) -> None:
+        my_pid = os.getpid()
+        for _ in range(25):
+            for w in list_visible_windows():
+                if w.pid == my_pid and "DeskGlide" in w.title:
+                    if exclude_window_from_capture(w.hwnd):
+                        return
+            time.sleep(0.2)

@@ -75,6 +75,56 @@
     });
   }
 
+  function renderPinned(tasks) {
+    state.settings.pinned_tasks = tasks || [];
+    const bar = $("pinnedBar");
+    if (!bar) return;
+    bar.innerHTML = "";
+    if (!state.settings.pinned_tasks.length) {
+      bar.hidden = true;
+      return;
+    }
+    bar.hidden = false;
+    state.settings.pinned_tasks.forEach((task) => {
+      const chip = document.createElement("span");
+      chip.className = "pin-chip";
+      const lbl = document.createElement("span");
+      lbl.textContent = task.length > 32 ? task.slice(0, 31) + "..." : task;
+      lbl.title = task;
+      lbl.onclick = () => { $("goalInput").value = task; runTask(false); };
+      const x = document.createElement("span");
+      x.className = "pin-x";
+      x.textContent = "x";
+      x.title = "Unpin";
+      x.onclick = async (e) => {
+        e.stopPropagation();
+        renderPinned(await window.pywebview.api.toggle_pin_task(task));
+      };
+      chip.append(lbl, x);
+      bar.appendChild(chip);
+    });
+  }
+
+  async function refreshWindows() {
+    const sel = $("windowPickerSelect");
+    if (!sel) return;
+    try {
+      const wins = await window.pywebview.api.list_windows();
+      sel.innerHTML = '<option value="">Pick an open window...</option>';
+      const seen = new Set();
+      (wins || []).forEach((w) => {
+        const proc = (w.process_name || "").replace(/\.exe$/i, "");
+        const key = proc || w.title;
+        if (!key || seen.has(key.toLowerCase())) return;
+        seen.add(key.toLowerCase());
+        const opt = document.createElement("option");
+        opt.value = key;
+        opt.textContent = `${w.title.slice(0, 42)} (${w.process_name || "app"})`;
+        sel.appendChild(opt);
+      });
+    } catch (_) {}
+  }
+
   function renderRuns(runs) {
     const box = $("runsList");
     box.innerHTML = "";
@@ -89,6 +139,18 @@
       top.className = "row";
       const title = document.createElement("b");
       title.textContent = r.goal || "(untitled)";
+      const actions = document.createElement("div");
+      actions.className = "run-actions";
+      const pinBtn = document.createElement("button");
+      pinBtn.className = "link-btn";
+      const isPinned = (state.settings.pinned_tasks || []).includes(r.goal || "");
+      pinBtn.textContent = isPinned ? "Unpin" : "Pin";
+      pinBtn.onclick = async () => {
+        if (!r.goal) return;
+        const updated = await window.pywebview.api.toggle_pin_task(r.goal);
+        renderPinned(updated);
+        pinBtn.textContent = updated.includes(r.goal) ? "Unpin" : "Pin";
+      };
       const rerun = document.createElement("button");
       rerun.className = "link-btn";
       rerun.textContent = "Run again";
@@ -97,7 +159,8 @@
         switchTab("run");
         runTask(false);
       };
-      top.append(title, rerun);
+      actions.append(pinBtn, rerun);
+      top.append(title, actions);
       const meta = document.createElement("small");
       meta.className = "muted";
       meta.textContent = `${r.provider || ""} · ${r.mode || ""} · ${r.duration_s ?? 0}s · ${r.ok ? "OK" : "Stopped"}`;
@@ -117,6 +180,8 @@
     document.querySelectorAll(".panel").forEach((p) => p.classList.toggle("active", p.id === `tab-${name}`));
     if (name === "history") {
       window.pywebview.api.get_runs().then(renderRuns);
+    } else if (name === "privacy") {
+      refreshWindows();
     }
   }
 
@@ -232,6 +297,7 @@
 
     renderMemory(data.memory || []);
     renderRuns(data.runs || []);
+    renderPinned(state.settings.pinned_tasks || []);
     updateProviderMeta();
     syncRunButtons();
   }
@@ -318,6 +384,13 @@
   };
   $("clearMemBtn").onclick = async () => renderMemory(await window.pywebview.api.clear_memory());
   $("clearRunsBtn").onclick = async () => renderRuns(await window.pywebview.api.clear_runs());
+
+  if ($("refreshWindowsBtn")) $("refreshWindowsBtn").onclick = refreshWindows;
+  if ($("windowPickerSelect")) {
+    $("windowPickerSelect").onchange = () => {
+      if ($("windowPickerSelect").value) $("sharedAppInput").value = $("windowPickerSelect").value;
+    };
+  }
 
   window.addEventListener("pywebviewready", init);
 })();

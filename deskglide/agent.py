@@ -307,6 +307,28 @@ class DesktopAgent:
                     final_msg = "Stopped."
                     break
 
+                # Enforce read-only Preview / Teach modes in code
+                if settings.mode in {"preview", "teach"} and kind not in {"annotate", "wait", "done", "ask_user", "remember"}:
+                    if target_elem and self.overlay and settings.show_overlay:
+                        r = target_elem.get("rect")
+                        if r and len(r) == 4:
+                            self.overlay.show_box(r[0], r[1], max(24, r[2] - r[0]), max(24, r[3] - r[1]), reason or str(target_elem.get("name", kind)), duration=2.5)
+                        elif "center" in target_elem:
+                            cx, cy = target_elem["center"]
+                            self.overlay.show_box(cx - 60, cy - 24, 120, 48, reason or kind, duration=2.5)
+                    elif shot is not None and action.get("x") is not None and action.get("y") is not None and self.overlay and settings.show_overlay:
+                        try:
+                            sx, sy = img_xy_to_screen(float(action["x"]), float(action["y"]), shot)
+                            self.overlay.show_box(sx - 60, sy - 24, 120, 48, reason or kind, duration=2.5)
+                        except (TypeError, ValueError):
+                            pass
+                    summary = f"[{settings.mode.title()} blocked {kind}] {reason or action.get('target') or action.get('text') or ''}".strip()
+                    elapsed_ms = int((time.time() - step_t0) * 1000)
+                    step_rec = {"index": step_idx, "kind": "annotate", "summary": summary, "reason": reason, "ms": elapsed_ms}
+                    history.append(step_rec)
+                    self.on_event({"type": "step", "step": step_rec})
+                    continue
+
                 # Execute action
                 summary = self._execute_action(kind, action, target_elem, shot, settings)
                 elapsed_ms = int((time.time() - step_t0) * 1000)

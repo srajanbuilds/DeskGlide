@@ -226,7 +226,6 @@ _SELF_PLAY_RE = re.compile(
     re.IGNORECASE,
 )
 
-_NEW_GAME_RE = re.compile(r"\b(new game|start (?:a )?new (?:chess )?game|rematch|play again)\b", re.IGNORECASE)
 
 
 def is_chess_command(goal: str) -> bool:
@@ -236,9 +235,6 @@ def is_chess_command(goal: str) -> bool:
 def is_self_play_command(goal: str) -> bool:
     return bool(_SELF_PLAY_RE.search(goal or ""))
 
-
-def is_new_game_command(goal: str) -> bool:
-    return bool(_NEW_GAME_RE.search(goal or ""))
 
 
 def parse_named_move(text: str, board: chess.Board) -> chess.Move | None:

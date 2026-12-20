@@ -117,6 +117,25 @@ user32.GetWindowTextW.argtypes = [wt.HWND, wt.LPWSTR, ctypes.c_int]
 user32.GetWindowRect.argtypes = [wt.HWND, ctypes.POINTER(wt.RECT)]
 user32.GetWindowRect.restype = wt.BOOL
 user32.GetWindowThreadProcessId.argtypes = [wt.HWND, ctypes.POINTER(wt.DWORD)]
+user32.GetWindowThreadProcessId.restype = wt.DWORD
+user32.AttachThreadInput.argtypes = [wt.DWORD, wt.DWORD, wt.BOOL]
+user32.AttachThreadInput.restype = wt.BOOL
+user32.BringWindowToTop.argtypes = [wt.HWND]
+user32.BringWindowToTop.restype = wt.BOOL
+user32.SetWindowDisplayAffinity.argtypes = [wt.HWND, wt.DWORD]
+user32.SetWindowDisplayAffinity.restype = wt.BOOL
+kernel32.GetCurrentThreadId.restype = wt.DWORD
+
+WDA_EXCLUDEFROMCAPTURE = 0x00000011
+
+
+def exclude_window_from_capture(hwnd: int) -> bool:
+    if not hwnd:
+        return False
+    try:
+        return bool(user32.SetWindowDisplayAffinity(int(hwnd), WDA_EXCLUDEFROMCAPTURE))
+    except Exception:
+        return False
 user32.GetWindowLongW.argtypes = [wt.HWND, ctypes.c_int]
 user32.GetWindowLongW.restype = wt.LONG
 user32.ShowWindow.argtypes = [wt.HWND, ctypes.c_int]
@@ -581,11 +600,22 @@ def focus_window(query: str | int) -> WindowInfo | None:
         )
     if not target:
         return None
-    if user32.IsIconic(target.hwnd):
-        user32.ShowWindow(target.hwnd, SW_RESTORE)
-    else:
-        user32.ShowWindow(target.hwnd, SW_SHOW)
-    user32.SetForegroundWindow(target.hwnd)
+    fg_hwnd = int(user32.GetForegroundWindow() or 0)
+    cur_tid = int(kernel32.GetCurrentThreadId())
+    fg_tid = int(user32.GetWindowThreadProcessId(fg_hwnd, ctypes.byref(wt.DWORD(0)))) if fg_hwnd else 0
+    attached = False
+    try:
+        if fg_tid and fg_tid != cur_tid:
+            attached = bool(user32.AttachThreadInput(cur_tid, fg_tid, True))
+        if user32.IsIconic(target.hwnd):
+            user32.ShowWindow(target.hwnd, SW_RESTORE)
+        else:
+            user32.ShowWindow(target.hwnd, SW_SHOW)
+        user32.BringWindowToTop(target.hwnd)
+        user32.SetForegroundWindow(target.hwnd)
+    finally:
+        if attached:
+            user32.AttachThreadInput(cur_tid, fg_tid, False)
     time.sleep(0.12)
     return target
 

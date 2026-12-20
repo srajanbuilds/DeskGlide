@@ -12,6 +12,7 @@ from typing import Any
 
 from deskglide.config import Settings, get_api_key
 from deskglide.screen import capture_screen
+from deskglide.voice import speak_async
 
 LIVE_WS_BASE = (
     "wss://generativelanguage.googleapis.com/ws/"
@@ -158,7 +159,8 @@ class LiveSession:
                     if time.monotonic() - last >= 2.0:
                         last = time.monotonic()
                         try:
-                            shot = capture_screen(
+                            shot = await asyncio.to_thread(
+                                capture_screen,
                                 blocked_apps=self.settings.blocked_apps,
                                 shared_app=self.settings.shared_app,
                                 max_width=960,
@@ -178,6 +180,7 @@ class LiveSession:
                     await asyncio.sleep(0.3)
 
             async def _recv() -> None:
+                turn_buf: list[str] = []
                 while not self._stop.is_set():
                     try:
                         raw = await asyncio.wait_for(ws.recv(), timeout=0.5)
@@ -187,7 +190,13 @@ class LiveSession:
                     sc = data.get("serverContent") or {}
                     for part in (sc.get("modelTurn") or {}).get("parts", []):
                         if part.get("text"):
+                            turn_buf.append(part["text"])
                             self.on_event({"type": "live_text", "text": part["text"]})
+                    if sc.get("turnComplete") and turn_buf:
+                        spoken = "".join(turn_buf).strip()
+                        turn_buf.clear()
+                        if spoken and self.settings.tts_enabled:
+                            speak_async(spoken)
                     tc = data.get("toolCall") or {}
                     responses = []
                     for fn in tc.get("functionCalls", []):

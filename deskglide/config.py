@@ -173,12 +173,13 @@ class Settings:
     mcp_http_enabled: bool = False
     mcp_http_port: int = 47821
     mcp_token: str = ""
+    pinned_tasks: list[str] = field(default_factory=list)
 
     def ensure_defaults(self) -> None:
         if self.provider not in PROVIDER_PRESETS:
             self.provider = "gemini"
         if not self.model or (
-            self.provider == "gemini" and self.model == "gemini-2.5-flash"
+            self.provider == "gemini" and self.model == "gemini-1.5-flash"
         ):
             self.model = PROVIDER_PRESETS[self.provider]["default_model"]
         if not self.live_model or self.live_model == "gemini-2.5-flash-native-audio-preview-12-2025":

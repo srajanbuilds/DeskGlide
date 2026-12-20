@@ -1,0 +1,18 @@
+Metadata-Version: 2.4
+Name: deskglide
+Version: 1.0.0
+Summary: Open-source, paywall-free voice-controlled Windows desktop AI agent.
+License: MIT
+Requires-Python: >=3.11
+Requires-Dist: pywebview>=5.3
+Requires-Dist: mss>=9.0
+Requires-Dist: uiautomation>=2.0
+Requires-Dist: sounddevice>=0.5
+Requires-Dist: keyring>=25.0
+Requires-Dist: websockets>=13.0
+Requires-Dist: pystray>=0.19
+Requires-Dist: Pillow>=10.0
+Requires-Dist: httpx>=0.27
+Requires-Dist: numpy>=1.26
+Requires-Dist: python-chess>=1.10
+Requires-Dist: psutil>=6.0
