@@ -223,6 +223,33 @@ def read_ui_elements(
         _uia_lock.release()
 
 
+def get_focused_element_info() -> dict[str, Any] | None:
+    """Inspect the currently focused UI Automation control (used to detect password fields)."""
+    if not _uia_lock.acquire(timeout=0.5):
+        return None
+    try:
+        import uiautomation as auto
+
+        with auto.UIAutomationInitializerInThread(debug=False):
+            ctrl = auto.GetFocusedControl()
+            if not ctrl:
+                return None
+            is_pwd = False
+            try:
+                is_pwd = bool(ctrl.IsPassword)
+            except Exception:
+                pass
+            return {
+                "type": (ctrl.ControlTypeName or "").replace("Control", ""),
+                "name": (ctrl.Name or "").strip().replace("\n", " ")[:80],
+                "is_password": is_pwd,
+            }
+    except Exception:
+        return None
+    finally:
+        _uia_lock.release()
+
+
 def get_screen_context(
     *,
     blocked_apps: list[str] | None = None,

@@ -359,7 +359,8 @@
     $("settingsMsg").textContent = "Testing...";
     const res = await window.pywebview.api.test_connection(
       $("providerSelect").value,
-      $("modelInput").value.trim()
+      $("modelInput").value.trim(),
+      $("customUrlInput").value.trim()
     );
     $("settingsMsg").textContent = res.ok
       ? `OK · ${res.latency_ms} ms`

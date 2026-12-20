@@ -564,12 +564,15 @@ def get_foreground_window_info() -> WindowInfo | None:
     return get_window_info(int(user32.GetForegroundWindow() or 0))
 
 
-def list_visible_windows() -> list[WindowInfo]:
+def list_visible_windows(*, include_minimized: bool = False) -> list[WindowInfo]:
     results: list[WindowInfo] = []
     EnumWindowsProc = ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
 
     def _cb(hwnd: int, _lparam: int) -> bool:
-        if not user32.IsWindowVisible(hwnd) or user32.IsIconic(hwnd):
+        if not user32.IsWindowVisible(hwnd):
+            return True
+        iconic = bool(user32.IsIconic(hwnd))
+        if iconic and not include_minimized:
             return True
         exstyle = user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
         if exstyle & WS_EX_TOOLWINDOW:
@@ -577,9 +580,10 @@ def list_visible_windows() -> list[WindowInfo]:
         info = get_window_info(hwnd)
         if not info or not info.title:
             return True
-        l, t, r, b = info.rect
-        if (r - l) < 80 or (b - t) < 50:
-            return True
+        if not iconic:
+            l, t, r, b = info.rect
+            if (r - l) < 80 or (b - t) < 50:
+                return True
         results.append(info)
         return True
 
@@ -589,7 +593,7 @@ def list_visible_windows() -> list[WindowInfo]:
 
 def focus_window(query: str | int) -> WindowInfo | None:
     target: WindowInfo | None = None
-    windows = list_visible_windows()
+    windows = list_visible_windows(include_minimized=True)
     if isinstance(query, int):
         target = next((w for w in windows if w.hwnd == query), None)
     else:

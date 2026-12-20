@@ -68,7 +68,8 @@ class LiveSession:
         try:
             asyncio.run(self._session_loop(api_key))
         except Exception as exc:
-            self.on_event({"type": "error", "message": f"Live session ended: {exc}"})
+            if not self._stop.is_set():
+                self.on_event({"type": "error", "message": f"Live session ended: {exc}"})
         finally:
             self.active = False
             self.on_event({"type": "live_state", "active": False})

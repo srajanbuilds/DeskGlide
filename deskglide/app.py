@@ -103,7 +103,7 @@ class DeskGlideBridge:
         ok = set_api_key(provider, value)
         return {"ok": ok, "has_key": has_api_key(provider)}
 
-    def test_connection(self, provider: str = "", model: str = "") -> dict[str, Any]:
+    def test_connection(self, provider: str = "", model: str = "", custom_base_url: str | None = None) -> dict[str, Any]:
         import copy
 
         tmp = copy.deepcopy(self._app.settings)
@@ -111,6 +111,8 @@ class DeskGlideBridge:
             tmp.provider = provider
         if model:
             tmp.model = model
+        if custom_base_url is not None:
+            tmp.custom_base_url = custom_base_url.strip()
         return test_provider_connection(tmp)
 
     def list_windows(self) -> list[dict[str, Any]]:

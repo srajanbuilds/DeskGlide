@@ -277,3 +277,130 @@ def test_provider_retry_and_fallback_mocked(monkeypatch) -> None:
     assert any("Switching" in r for r in retries)
     assert any("Rate limited" in r for r in retries)
 
+
+def test_focus_window_includes_minimized(monkeypatch) -> None:
+    from deskglide import win32_core as wc
+
+    seen: list[bool] = []
+    def fake_list(*, include_minimized: bool = False):
+        seen.append(include_minimized)
+        return []
+
+    monkeypatch.setattr(wc, "list_visible_windows", fake_list)
+    assert wc.focus_window("Notepad") is None
+    assert seen == [True]
+
+
+def test_voice_stt_fallback_for_non_stt_provider(monkeypatch) -> None:
+    import httpx
+    import pytest
+    from deskglide import voice
+
+    # Anthropic does not support audio STT -> falls back to Gemini key when available
+    monkeypatch.setattr(voice, "get_api_key", lambda p: "gem-key" if p == "gemini" else ("ant-key" if p == "anthropic" else ""))
+    seen_urls: list[str] = []
+
+    class _FakeClient:
+        def post(self, url, **_kw):
+            seen_urls.append(url)
+            return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": "open notepad"}]}}]})
+
+    monkeypatch.setattr(voice, "get_http_client", lambda **_k: _FakeClient())
+    s = Settings(provider="anthropic", model="claude-sonnet-4-20250514", stt_mode="provider")
+    assert voice.transcribe_wav(b"RIFF....WAVEfmt ", s) == "open notepad"
+    assert seen_urls and "generativelanguage.googleapis.com" in seen_urls[0]
+
+    # When no STT-capable provider has a key, raise a clear actionable error
+    monkeypatch.setattr(voice, "get_api_key", lambda p: "ant-key" if p == "anthropic" else "")
+    with pytest.raises(RuntimeError, match="does not support voice transcription"):
+        voice.transcribe_wav(b"RIFF....WAVEfmt ", s)
+
+
+def test_mcp_privacy_ui_elements_and_password_type(monkeypatch) -> None:
+    from deskglide import mcp_server as ms
+    from deskglide.win32_core import WindowInfo
+
+    s = Settings(blocked_apps=["bitwarden"], shared_app="")
+    s.ensure_defaults()
+    bw = WindowInfo(hwnd=10, title="Bitwarden Vault", pid=1, process_name="bitwarden.exe", rect=(0, 0, 500, 500), elevated=False)
+    monkeypatch.setattr(ms, "get_foreground_window_info", lambda: bw)
+    assert ms.dispatch_tool("ui_elements", {}, s).get("isError") is True
+
+    # Single-app privacy blocks ui_elements on non-shared windows
+    np_win = WindowInfo(hwnd=11, title="Chrome", pid=2, process_name="chrome.exe", rect=(0, 0, 500, 500), elevated=False)
+    monkeypatch.setattr(ms, "get_foreground_window_info", lambda: np_win)
+    s_shared = Settings(shared_app="notepad", blocked_apps=[])
+    assert ms.dispatch_tool("ui_elements", {}, s_shared).get("isError") is True
+
+    # MCP type_text blocks typing when focused control is a password field
+    monkeypatch.setattr(ms, "get_focused_element_info", lambda: {"type": "Edit", "name": "Password", "is_password": True})
+    typed = []
+    monkeypatch.setattr(ms, "type_text", lambda *_a, **_k: typed.append(1))
+    assert ms.dispatch_tool("type_text", {"text": "hunter2"}, s).get("isError") is True
+    assert typed == []
+
+
+def test_preview_skips_confirm_and_safe_execute_action(monkeypatch, tmp_path) -> None:
+    import time
+    from deskglide import agent as ag_mod
+    from deskglide import config as cfg
+
+    monkeypatch.setattr(cfg, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(cfg, "RUNS_DIR", tmp_path / "runs")
+    monkeypatch.setattr(cfg, "MEMORY_FILE", tmp_path / "memory.json")
+    monkeypatch.setattr(ag_mod, "speak_async", lambda *_a, **_k: None)
+    monkeypatch.setattr(ag_mod.time, "sleep", lambda _s: None)
+    monkeypatch.setattr(ag_mod, "click_at", lambda *_a, **_k: None)
+    monkeypatch.setattr(ag_mod, "scroll_at", lambda *_a, **_k: None)
+    monkeypatch.setattr(ag_mod, "drag_between", lambda *_a, **_k: None)
+
+    fake_ctx = {
+        "foreground": {"hwnd": 1, "title": "Notepad", "process_name": "notepad.exe", "elevated": False},
+        "foreground_blocked": False,
+        "windows": [],
+        "elements": [],
+        "screenshot": {"b64_jpeg": "AA==", "width": 800, "height": 600, "screen_left": 0, "screen_top": 0, "scale": 1.0},
+    }
+    monkeypatch.setattr(ag_mod, "get_screen_context", lambda **_k: fake_ctx)
+    calls = []
+    def fake_llm(*_a, **_k):
+        calls.append(1)
+        if len(calls) == 1:
+            return {"action": "click", "x": 100, "y": 100, "reason": "Delete everything"}
+        return {"action": "done", "message": "previewed"}
+    monkeypatch.setattr(ag_mod, "call_vision_model", fake_llm)
+
+    events = []
+    s = cfg.Settings(mode="preview", tts_enabled=False, show_overlay=False, confirm_risky=True)
+    a = ag_mod.DesktopAgent(get_settings=lambda: s, on_event=events.append, overlay=None)
+    a.start_task("delete everything")
+    t0 = time.monotonic()
+    while a.running and time.monotonic() - t0 < 2.0:
+        time.sleep(0.02)
+    assert not any(e.get("type") == "confirm" for e in events)
+
+    # Malformed numeric args in scroll/drag/annotate/wait must not raise
+    shot = fake_ctx["screenshot"]
+    assert "Scrolled" in a._execute_action("scroll", {"x": None, "y": "bad", "dy": "nope", "dx": None}, None, shot, s)
+    assert "Dragged" in a._execute_action("drag", {"x1": "a", "y1": None, "x2": "b", "y2": None}, None, shot, s)
+    assert "Highlighted" in a._execute_action("annotate", {"x": None, "y": "x", "w": "bad", "h": None, "label": "hi"}, None, shot, s)
+    assert "Waited" in a._execute_action("wait", {"seconds": "1s"}, None, shot, s)
+
+
+def test_bridge_test_connection_uses_unsaved_custom_url(monkeypatch) -> None:
+    from types import SimpleNamespace
+    from deskglide import app as app_mod
+
+    captured = {}
+    def fake_test(s):
+        captured["url"] = s.custom_base_url
+        captured["provider"] = s.provider
+        captured["model"] = s.model
+        return {"ok": True, "latency_ms": 10}
+
+    monkeypatch.setattr(app_mod, "test_provider_connection", fake_test)
+    bridge = app_mod.DeskGlideBridge(SimpleNamespace(settings=Settings()))
+    res = bridge.test_connection("custom", "local-vlm", "http://127.0.0.1:9999/v1")
+    assert res["ok"] is True
+    assert captured == {"url": "http://127.0.0.1:9999/v1", "provider": "custom", "model": "local-vlm"}
+

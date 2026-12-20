@@ -14,7 +14,7 @@ from deskglide import __version__
 from deskglide.config import Settings, load_settings
 from deskglide.guard import evaluate_action
 from deskglide.overlay import ScreenOverlay
-from deskglide.screen import capture_screen, read_ui_elements
+from deskglide.screen import capture_screen, get_focused_element_info, read_ui_elements
 from deskglide.skills import resolve_app_target
 from deskglide.win32_core import (
     click_at,
@@ -22,6 +22,7 @@ from deskglide.win32_core import (
     enable_dpi_awareness,
     focus_window,
     get_foreground_window_info,
+    get_window_info,
     list_visible_windows,
     open_target,
     press_hotkey,
@@ -175,7 +176,17 @@ def dispatch_tool(
         return {"content": [{"type": "text", "text": json.dumps([w.to_dict() for w in list_visible_windows()])}]}
 
     if name == "ui_elements":
-        elems = read_ui_elements(args.get("hwnd"), max_elements=80)
+        req_hwnd = args.get("hwnd")
+        win_info = get_window_info(int(req_hwnd)) if req_hwnd is not None else fg
+        if win_info:
+            hay = f"{win_info.title} {win_info.process_name}".lower()
+            blocked_lower = [b.strip().lower() for b in (settings.blocked_apps or []) if b.strip()]
+            if any(b in hay for b in blocked_lower):
+                return {"isError": True, "content": [{"type": "text", "text": "Blocked: window is on the privacy blocklist."}]}
+            shared_lower = (settings.shared_app or "").strip().lower()
+            if shared_lower and shared_lower not in hay:
+                return {"isError": True, "content": [{"type": "text", "text": f"Blocked: privacy mode is limited to '{settings.shared_app}'."}]}
+        elems = read_ui_elements(int(req_hwnd) if req_hwnd is not None else None, max_elements=80)
         return {"content": [{"type": "text", "text": json.dumps(elems)}]}
 
     if name == "focus_window":
@@ -196,7 +207,14 @@ def dispatch_tool(
 
     if name == "type_text":
         text = str(args["text"])
-        guard = evaluate_action({"action": "type", "text": text}, foreground_title=fg_title, foreground_elevated=fg_elev, confirm_risky=False)
+        focused = get_focused_element_info()
+        guard = evaluate_action(
+            {"action": "type", "text": text},
+            target_element=focused,
+            foreground_title=fg_title,
+            foreground_elevated=fg_elev,
+            confirm_risky=False,
+        )
         if not guard.allowed:
             return {"isError": True, "content": [{"type": "text", "text": guard.blocked_reason}]}
         type_text(text, replace=bool(args.get("replace", False)), press_enter=bool(args.get("press_enter", False)))

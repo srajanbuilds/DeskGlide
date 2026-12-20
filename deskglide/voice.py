@@ -105,15 +105,21 @@ def transcribe_wav(wav_bytes: bytes, settings: Settings) -> str:
     provider = settings.provider
     preset = PROVIDER_PRESETS.get(provider, {})
     api_key = get_api_key(provider)
-    if not api_key:
-        # Fallback: try Gemini key if available for STT
-        gemini_key = get_api_key("gemini")
-        if gemini_key:
-            provider = "gemini"
-            preset = PROVIDER_PRESETS["gemini"]
-            api_key = gemini_key
-        else:
-            raise RuntimeError("No API key available for speech transcription.")
+    if not preset.get("supports_audio_stt", False) or not api_key:
+        fallback_found = False
+        for cand in ("gemini", "groq", "openai"):
+            cand_key = get_api_key(cand)
+            if cand_key:
+                provider = cand
+                preset = PROVIDER_PRESETS[cand]
+                api_key = cand_key
+                fallback_found = True
+                break
+        if not fallback_found:
+            raise RuntimeError(
+                f"Provider '{settings.provider}' does not support voice transcription. "
+                "Add a Gemini, Groq, or OpenAI key, or switch Voice STT to Local Whisper."
+            )
 
     if preset.get("kind") == "gemini":
         model = settings.model if provider == settings.provider and settings.model else "gemini-flash-lite-latest"
@@ -147,7 +153,7 @@ def transcribe_wav(wav_bytes: bytes, settings: Settings) -> str:
         return text.strip()
 
     # OpenAI / Groq Whisper transcription
-    base_url = (settings.custom_base_url or preset.get("base_url", "https://api.openai.com/v1")).rstrip("/")
+    base_url = ((settings.custom_base_url if provider == settings.provider else "") or preset.get("base_url", "https://api.openai.com/v1")).rstrip("/")
     stt_model = preset.get("stt_model", "gpt-4o-mini-transcribe")
     url = f"{base_url}/audio/transcriptions"
     resp = get_http_client(timeout=25.0).post(

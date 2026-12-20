@@ -185,13 +185,23 @@ class DesktopAgent:
                 calc_expr, calc_res = math_hit
                 self.on_event({"type": "step", "step": {"kind": "math", "summary": f"Computed {calc_expr} = {calc_res}"}})
                 open_target("calc.exe")
-                time.sleep(1.0)
-                focus_window("Calculator")
-                time.sleep(0.25)
-                type_text(calc_expr, press_enter=True)
-                history.append({"summary": f"Opened Calculator, typed {calc_expr}="})
+                calc_win = None
+                for _ in range(10):
+                    if self._stop_event.is_set():
+                        return
+                    calc_win = focus_window("Calculator")
+                    if calc_win:
+                        break
+                    time.sleep(0.25)
+                if calc_win:
+                    time.sleep(0.15)
+                    type_text(calc_expr, press_enter=True)
+                    history.append({"summary": f"Opened Calculator, typed {calc_expr}="})
+                    final_msg = f"{calc_expr} = {calc_res} (typed into Calculator)"
+                else:
+                    history.append({"summary": f"Computed {calc_expr} = {calc_res} (Calculator window did not appear in time)"})
+                    final_msg = f"{calc_expr} = {calc_res} (Calculator didn't focus, skipped typing)"
                 final_ok = True
-                final_msg = f"{calc_expr} = {calc_res} (typed into Calculator)"
                 self.on_event({"type": "done", "status": "ok", "message": final_msg})
                 if settings.tts_enabled:
                     speak_async(f"The answer is {calc_res}")
@@ -199,8 +209,7 @@ class DesktopAgent:
 
             # Smart Chess mode: legal-move tracking, built-in engine (+ optional Stockfish), and self-play loop
             if is_chess_command(goal) and settings.mode == "act":
-                self._run_chess_loop(goal, settings, history)
-                final_ok = True
+                final_ok = self._run_chess_loop(goal, settings, history)
                 final_msg = history[-1]["summary"] if history else "Chess session ended."
                 return
 
@@ -297,17 +306,8 @@ class DesktopAgent:
                     if settings.tts_enabled:
                         speak_async(final_msg)
                     break
-                if decision.requires_confirm:
-                    if not self._ask_confirm(decision.risk_reason, action):
-                        final_msg = "Action declined by user."
-                        self.on_event({"type": "done", "status": "cancelled", "message": final_msg})
-                        break
 
-                if not self._wait_if_paused():
-                    final_msg = "Stopped."
-                    break
-
-                # Enforce read-only Preview / Teach modes in code
+                # Enforce read-only Preview / Teach modes before confirm modals (no physical execution happens)
                 if settings.mode in {"preview", "teach"} and kind not in {"annotate", "wait", "done", "ask_user", "remember"}:
                     if target_elem and self.overlay and settings.show_overlay:
                         r = target_elem.get("rect")
@@ -328,6 +328,16 @@ class DesktopAgent:
                     history.append(step_rec)
                     self.on_event({"type": "step", "step": step_rec})
                     continue
+
+                if decision.requires_confirm:
+                    if not self._ask_confirm(decision.risk_reason, action):
+                        final_msg = "Action declined by user."
+                        self.on_event({"type": "done", "status": "cancelled", "message": final_msg})
+                        break
+
+                if not self._wait_if_paused():
+                    final_msg = "Stopped."
+                    break
 
                 # Execute action
                 summary = self._execute_action(kind, action, target_elem, shot, settings)
@@ -372,14 +382,14 @@ class DesktopAgent:
                 self.running = False
                 self.paused = False
 
-    def _run_chess_loop(self, goal: str, settings: Settings, history: list[dict[str, Any]]) -> None:
+    def _run_chess_loop(self, goal: str, settings: Settings, history: list[dict[str, Any]]) -> bool:
         self.on_event({"type": "step", "step": {"kind": "chess", "summary": "Scanning screen for chess board..."}})
         state = read_game_state(settings)
         if not state:
             msg = "No chess board detected on screen. Open a game on chess.com, lichess.org, or another chess site."
             self.on_event({"type": "done", "status": "warn", "message": msg})
             history.append({"summary": msg})
-            return
+            return False
 
         bbox = state["bbox"]
         orientation = state["orientation"]
@@ -402,7 +412,7 @@ class DesktopAgent:
                 history.append({"summary": msg})
                 if settings.tts_enabled:
                     speak_async(msg)
-                return
+                return True
 
             # If it's not our turn in self-play, wait for the opponent's move
             if self_play and board.turn != our_color:
@@ -419,7 +429,7 @@ class DesktopAgent:
                 changed = False
                 for _ in range(90):  # up to ~90s wait per opponent move
                     if self._stop_event.is_set() or not self._wait_if_paused():
-                        return
+                        return False
                     time.sleep(1.0)
                     fresh_shot = capture_screen(
                         blocked_apps=settings.blocked_apps,
@@ -449,7 +459,7 @@ class DesktopAgent:
                     msg = "Timed out waiting for opponent's move."
                     self.on_event({"type": "done", "status": "warn", "message": msg})
                     history.append({"summary": msg})
-                    return
+                    return False
                 continue
 
             # Pick move: honor explicit spoken move ("knight to f3", "castle") or run engine
@@ -461,7 +471,7 @@ class DesktopAgent:
                 msg = f"Skipped illegal move candidate: {move}"
                 self.on_event({"type": "done", "status": "warn", "message": msg})
                 history.append({"summary": msg})
-                return
+                return False
 
             san = board.san(move)
             fx, fy = square_to_screen(move.from_square, bbox, orientation)
@@ -505,7 +515,7 @@ class DesktopAgent:
                     msg = f"Move {san} did not register on board. Stopping instead of repeating."
                     self.on_event({"type": "done", "status": "warn", "message": msg})
                     history.append({"summary": msg})
-                    return
+                    return False
 
             board.push(move)
             played_count += 1
@@ -517,11 +527,12 @@ class DesktopAgent:
                 self.on_event({"type": "done", "status": "ok", "message": step_msg})
                 if settings.tts_enabled:
                     speak_async(f"Played {san}")
-                return
+                return True
 
         msg = f"Chess self-play stopped after {played_count} moves."
         self.on_event({"type": "done", "status": "cancelled", "message": msg})
         history.append({"summary": msg})
+        return False
 
     def _execute_action(
         self,
@@ -583,21 +594,21 @@ class DesktopAgent:
 
         if kind == "scroll":
             if shot is not None:
-                sx, sy = img_xy_to_screen(float(action.get("x", 500)), float(action.get("y", 400)), shot)
+                sx, sy = img_xy_to_screen(_f("x", 500), _f("y", 400), shot)
             else:
-                sx, sy = 640, 400
-            dy = int(action.get("dy", -4))
-            dx = int(action.get("dx", 0))
+                sx, sy = _i("x", 640), _i("y", 400)
+            dy = _i("dy", -4)
+            dx = _i("dx", 0)
             scroll_at(sx, sy, dy=dy, dx=dx)
             return f"Scrolled ({dx}, {dy}) at ({sx}, {sy})"
 
         if kind == "drag":
             if shot is not None:
-                x1, y1 = img_xy_to_screen(float(action.get("x1", 0)), float(action.get("y1", 0)), shot)
-                x2, y2 = img_xy_to_screen(float(action.get("x2", 0)), float(action.get("y2", 0)), shot)
+                x1, y1 = img_xy_to_screen(_f("x1", 0), _f("y1", 0), shot)
+                x2, y2 = img_xy_to_screen(_f("x2", 0), _f("y2", 0), shot)
             else:
-                x1, y1 = int(action.get("x1", 0)), int(action.get("y1", 0))
-                x2, y2 = int(action.get("x2", 0)), int(action.get("y2", 0))
+                x1, y1 = _i("x1", 0), _i("y1", 0)
+                x2, y2 = _i("x2", 0), _i("y2", 0)
             drag_between(x1, y1, x2, y2, glide=settings.glide_cursor)
             return f"Dragged ({x1},{y1}) → ({x2},{y2})"
 
@@ -615,12 +626,12 @@ class DesktopAgent:
 
         if kind == "annotate":
             if shot is not None:
-                sx, sy = img_xy_to_screen(float(action.get("x", 300)), float(action.get("y", 300)), shot)
+                sx, sy = img_xy_to_screen(_f("x", 300), _f("y", 300), shot)
                 scale = float(shot.get("scale", 1.0)) or 1.0
-                w = int(round(float(action.get("w", 160)) / scale))
-                h = int(round(float(action.get("h", 48)) / scale))
+                w = int(round(_f("w", 160) / scale))
+                h = int(round(_f("h", 48) / scale))
             else:
-                sx, sy, w, h = int(action.get("x", 300)), int(action.get("y", 300)), int(action.get("w", 160)), int(action.get("h", 48))
+                sx, sy, w, h = _i("x", 300), _i("y", 300), _i("w", 160), _i("h", 48)
             label = str(action.get("label", ""))
             if self.overlay and settings.show_overlay:
                 self.overlay.show_box(sx, sy, w, h, label, duration=3.0)
@@ -633,7 +644,7 @@ class DesktopAgent:
             return f"Remembered: {fact}"
 
         if kind == "wait":
-            secs = max(0.2, min(5.0, float(action.get("seconds", 1.0))))
+            secs = max(0.2, min(5.0, _f("seconds", 1.0)))
             time.sleep(secs)
             return f"Waited {secs:.1f}s"
 
