@@ -11,3 +11,10 @@ Built from scratch in Python + Microsoft Edge WebView2 (`pywebview`) + native Wi
 - **Gliding Click-Through Overlay:** Draws pulsing click rings and annotation boxes on a transparent layer that is **hidden when idle** (no GPU haze) and **excluded from screenshots** (`WDA_EXCLUDEFROMCAPTURE`).
 - **Bring Your Own AI (11 presets):**
   - Free **Google Gemini** key (`gemini-2.5-flash`)
+  - **OpenAI**, **Anthropic Claude**, **xAI Grok**, **OpenRouter**, **Groq**, **Mistral**, **DeepSeek**
+  - Local **Ollama** (`http://127.0.0.1:11434/v1`) and **LM Studio** (`http://127.0.0.1:1234/v1`) — 100% offline with zero data leaving your PC
+  - Any custom OpenAI-compatible API
+- **Voice & Live Mode:**
+  - Push-to-talk via cloud STT (Gemini / OpenAI / Groq) or a local Whisper server (`http://127.0.0.1:8178/v1`)
+  - **Gemini Live** bidirectional WebSocket mode (streams mic + screen frames)
+  - English, Hindi, and Hinglish support
