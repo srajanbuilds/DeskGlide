@@ -576,3 +576,51 @@ def test_r4_agent_element_id_non_int_and_foreground_blocked_warning(monkeypatch,
 
 
 # ==============================================================================
+# ROUND 5: Voice TTS Injection, MCP HTTP Stress, & Malformed Protocol Handling
+# ==============================================================================
+
+
+def test_r5_tts_no_powershell_command_injection(monkeypatch) -> None:
+    import subprocess
+    from deskglide import voice
+
+    captured = []
+    def fake_run(cmd, **_kw):
+        captured.append(cmd)
+        return None
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    # Try PowerShell injection payloads: subexpression $(), semicolons, quotes, backticks!
+    evil = "hi'; Start-Process calc; $(whoami); `n"
+    voice.speak_async(evil)
+    import time
+    for _ in range(20):
+        if captured:
+            break
+        time.sleep(0.02)
+    assert captured, "speak_async never invoked"
+    cmd_str = " ".join(str(c) for c in captured[0])
+    # Must NOT pass raw untrusted text directly inside -Command string interpolation!
+    assert "Start-Process calc" not in cmd_str or "ENV:" in cmd_str or "DESKGLIDE_TTS" in cmd_str, (
+        f"TTS vulnerable to PowerShell injection! Cmd: {cmd_str}"
+    )
+
+
+def test_r5_voice_transcribe_empty_and_bad_whisper_json(monkeypatch) -> None:
+    import httpx
+    from deskglide import voice
+
+    # Empty wav returns "" immediately without HTTP call
+    assert voice.transcribe_wav(b"", config.Settings()) == ""
+
+    # Local Whisper returning non-JSON 200 OK must raise clean RuntimeError
+    class _FakeClient:
+        def post(self, *_a, **_k):
+            return httpx.Response(200, text="not json")
+
+    monkeypatch.setattr(voice, "get_http_client", lambda **_k: _FakeClient())
+    s = config.Settings(stt_mode="local_whisper")
+    with pytest.raises(RuntimeError, match="non-JSON|Whisper"):
+        voice.transcribe_wav(b"RIFF....WAVEfmt ", s)
+
+
