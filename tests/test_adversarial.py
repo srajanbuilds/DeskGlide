@@ -239,3 +239,51 @@ def test_r2_provider_malformed_and_error_responses(monkeypatch) -> None:
         return httpx.Response(200, json={"choices": [{"message": {"content": None}}]})
 
     monkeypatch.setattr(prov, "_custom_client_override", httpx.Client(transport=httpx.MockTransport(h_oai_null)))
+    assert prov.call_vision_model(s_oai, prompt_text="hi")["action"] == "ask_user"
+
+    # 6. Retry-After non-numeric HTTP-date header must not crash & must be handled gracefully
+    attempts = []
+
+    def h_date_retry(_req: httpx.Request) -> httpx.Response:
+        attempts.append(1)
+        if len(attempts) == 1:
+            return httpx.Response(429, headers={"Retry-After": "Wed, 21 Oct 2026 07:28:00 GMT"}, text="slow down")
+        return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": '{"action":"done","message":"ok"}'}]}}]})
+
+    monkeypatch.setattr(prov, "_custom_client_override", httpx.Client(transport=httpx.MockTransport(h_date_retry)))
+    monkeypatch.setattr(prov.time, "sleep", lambda _s: None)
+    assert prov.call_vision_model(s, prompt_text="hi")["message"] == "ok"
+    assert len(attempts) == 2
+
+
+# ==============================================================================
+# ROUND 3: Chess Rules, Tactics, Ambiguity, & Vision Edge Cases
+# ==============================================================================
+
+
+def test_r3_chess_illegal_and_ambiguous_moves() -> None:
+    import chess
+    from deskglide.chess_skill import parse_named_move
+
+    # Cannot castle when in check!
+    b_check = chess.Board("r3k2r/8/8/8/8/8/4r3/R3K2R w KQkq - 0 1")
+    assert b_check.is_check()
+    assert parse_named_move("castle", b_check) is None, "Must NOT return illegal castle while in check!"
+
+    # Cannot castle through attacked square (f1 attacked by bishop on c4)
+    b_thru = chess.Board("4k3/8/8/8/2b5/8/8/R3K2R w KQ - 0 1")
+    assert parse_named_move("castle kingside", b_thru) is None, "Must NOT castle through check!"
+    # Queenside IS still legal here
+    qs = parse_named_move("castle queenside", b_thru)
+    assert qs is not None and b_thru.san(qs) == "O-O-O"
+
+    # Illegal move ("king to e5" from starting position) MUST return None
+    b_start = chess.Board()
+    assert parse_named_move("king to e5", b_start) is None
+    assert parse_named_move("queen to h5", b_start) is None
+    assert parse_named_move("knight to e4", b_start) is None
+
+    # Disambiguated SAN ("Nbd2" when both knights can reach d2)
+    b_dis = chess.Board("4k3/8/8/8/8/5N2/8/1N2K3 w - - 0 1")
+    m = parse_named_move("Nbd2", b_dis)
+    assert m is not None and m.from_square == chess.B1 and m.to_square == chess.D2
