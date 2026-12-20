@@ -528,3 +528,51 @@ def test_r4_agent_loop_breaker_steering_confirm_and_stop_no_deadlock(monkeypatch
     a.start_task("open notepad")
     a.steer("actually open calculator")
     t0 = time.monotonic()
+    while a.running and time.monotonic() - t0 < 2.0:
+        time.sleep(0.02)
+    assert not a.running
+    assert any("actually open calculator" in p for p in prompts_seen), f"Steering lost! Prompts: {prompts_seen}"
+
+
+def test_r4_agent_element_id_non_int_and_foreground_blocked_warning(monkeypatch, tmp_path: Path) -> None:
+    import time
+    from deskglide import agent as ag_mod
+    from deskglide import config as cfg
+
+    monkeypatch.setattr(cfg, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(cfg, "RUNS_DIR", tmp_path / "runs")
+    monkeypatch.setattr(ag_mod, "speak_async", lambda *_a, **_k: None)
+    monkeypatch.setattr(ag_mod.time, "sleep", lambda _s: None)
+
+    fake_ctx = {
+        "foreground": {"hwnd": 1, "title": "Notepad", "process_name": "notepad.exe", "elevated": False},
+        "foreground_blocked": False,
+        "windows": [],
+        "elements": [{"id": 1, "type": "Button", "name": "OK", "center": [50, 50]}],
+        "screenshot": {"b64_jpeg": "AA==", "width": 800, "height": 600, "screen_left": 0, "screen_top": 0, "scale": 1.0},
+    }
+    monkeypatch.setattr(ag_mod, "get_screen_context", lambda **_k: fake_ctx)
+    monkeypatch.setattr(ag_mod, "read_ui_elements", lambda *_a, **_k: fake_ctx["elements"])
+    monkeypatch.setattr(ag_mod, "click_at", lambda *_a, **_k: None)
+
+    # LLM returns element_id as garbage string "twelve" -> must NOT crash agent with ValueError!
+    calls = []
+    def fake_llm(*_a, **_k):
+        calls.append(1)
+        if len(calls) == 1:
+            return {"action": "click", "element_id": "twelve", "x": 100, "y": 100, "reason": "bad id"}
+        return {"action": "done", "message": "recovered"}
+
+    monkeypatch.setattr(ag_mod, "call_vision_model", fake_llm)
+    events = []
+    s = cfg.Settings(tts_enabled=False, show_overlay=False, confirm_risky=False)
+    a = ag_mod.DesktopAgent(get_settings=lambda: s, on_event=events.append, overlay=None)
+    a.start_task("click bad id")
+    t0 = time.monotonic()
+    while a.running and time.monotonic() - t0 < 2.0:
+        time.sleep(0.02)
+    assert not a.running
+    assert not any(e.get("type") == "error" for e in events), f"Agent crashed on bad element_id: {events}"
+
+
+# ==============================================================================
