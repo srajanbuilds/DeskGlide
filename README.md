@@ -60,3 +60,10 @@ python -m deskglide --mcp-http --port 47821
 
 ## Run Tests
 
+```powershell
+python -m pytest -v
+```
+
+## License
+
+MIT — free to use, modify, and share.
