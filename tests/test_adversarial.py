@@ -673,3 +673,17 @@ def test_r5_mcp_http_stress_and_malformed_requests() -> None:
         assert post("/mcp", hdrs, json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}).encode())[0] == 204
     finally:
         srv.stop()
+
+
+def test_r5_pure_win32_overlay_lifecycle_no_tcl_crash() -> None:
+    import time
+    from deskglide.overlay import ScreenOverlay
+
+    ov = ScreenOverlay()
+    ov.start()
+    ov.show_pointer_pulse(300, 300, "Test Pulse", duration=0.25)
+    ov.show_box(200, 200, 180, 50, "Test Box", duration=0.25)
+    time.sleep(0.08)
+    ov.clear()
+    ov.stop()
+
