@@ -405,6 +405,72 @@ def test_bridge_test_connection_uses_unsaved_custom_url(monkeypatch) -> None:
     assert captured == {"url": "http://127.0.0.1:9999/v1", "provider": "custom", "model": "local-vlm"}
 
 
+def test_sarvam_preset_definition() -> None:
+    sarvam = PROVIDER_PRESETS["sarvam"]
+    assert sarvam["base_url"] == "https://api.sarvam.ai/v2"
+    assert sarvam["default_model"] == "gemma4"
+    assert sarvam["env_var"] == "SARVAM_API_KEY"
+    assert sarvam["supports_audio_stt"] is True
+    assert "gemma4" in sarvam["models"] and "glm5.3-flash" in sarvam["models"]
+
+
+def test_sarvam_vision_reasoning_and_fallback_mocked(monkeypatch) -> None:
+    import httpx
+    import deskglide.providers as prov
+
+    seen: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content.decode("utf-8"))
+        seen.append({"headers": dict(request.headers), "body": body, "url": str(request.url)})
+        if body["model"] == "gemma4" and len(seen) == 1:
+            return httpx.Response(429, headers={"Retry-After": "0.05"}, text="rate limited")
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": '{"action":"done","message":"namaste"}'}}]},
+        )
+
+    mock_client = httpx.Client(transport=httpx.MockTransport(handler))
+    monkeypatch.setattr(prov, "_custom_client_override", mock_client)
+    monkeypatch.setattr(prov, "get_api_key", lambda _p: "sk-sarvam-test")
+
+    # 1. gemma4 attaches image without detail, sends api-subscription-key, and retries on 429
+    s_gemma = Settings(provider="sarvam", model="gemma4")
+    res = prov.call_vision_model(s_gemma, prompt_text="click save", b64_jpeg="AA==")
+    assert res == {"action": "done", "message": "namaste"}
+    first = seen[0]
+    assert first["url"] == "https://api.sarvam.ai/v2/chat/completions"
+    assert first["headers"]["api-subscription-key"] == "sk-sarvam-test"
+    assert first["headers"]["authorization"] == "Bearer sk-sarvam-test"
+    assert first["body"]["response_format"] == {"type": "json_object"}
+    assert "reasoning_effort" not in first["body"]
+    img_part = first["body"]["messages"][1]["content"][1]
+    assert img_part == {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,AA=="}}
+
+    # 2. qwen38-27b disables reasoning for fast JSON actions
+    seen.clear()
+    prov.call_vision_model(Settings(provider="sarvam", model="qwen38-27b"), prompt_text="click", b64_jpeg="AA==")
+    assert seen[0]["body"]["reasoning_effort"] == "none"
+
+    # 3. glm5.3-flash lowers reasoning effort and raises max_tokens
+    seen.clear()
+    prov.call_vision_model(Settings(provider="sarvam", model="glm5.3-flash"), prompt_text="click", b64_jpeg="AA==")
+    assert seen[0]["body"]["reasoning_effort"] == "low"
+    assert seen[0]["body"]["max_tokens"] == 1500
+
+    # 4. sarvam-105b is text-only: omits image_url cleanly
+    seen.clear()
+    prov.call_vision_model(Settings(provider="sarvam", model="sarvam-105b"), prompt_text="plan", b64_jpeg="AA==")
+    assert len(seen[0]["body"]["messages"][1]["content"]) == 1
+    assert seen[0]["body"]["reasoning_effort"] == "none"
+
+
+    assert _extract_json('{"action":"annotate","x":1}\n{"action":"done","message":"ok"}') == {
+        "action": "annotate",
+        "x": 1,
+    }
+
+
 def test_clean_api_key_and_gemini_thinking_fallback(monkeypatch) -> None:
     import httpx
     import deskglide.providers as prov

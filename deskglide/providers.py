@@ -62,6 +62,12 @@ Rules:
 - Keep `reason` short and concrete (under 10 words).
 """
 
+# Sarvam V2 model capability sets for vision & reasoning token control
+_SARVAM_TEXT_ONLY_MODELS = {"sarvam-105b", "sarvam-105b-conversations", "glm5.3", "deepseekv4-pro"}
+_SARVAM_DISABLE_REASONING_MODELS = {"qwen38-27b", "deepseekv4.1-flash-1214", "deepseekv4.1-flash-1017", "sarvam-105b"}
+_SARVAM_ALWAYS_REASONING_MODELS = {"glm5.3", "glm5.3-flash", "kimi-k3.1-pro"}
+
+
 # Shared keep-alive HTTP client avoids a fresh TLS handshake on every single step (~150-400ms saved/step)
 _client_lock = threading.Lock()
 _shared_client: httpx.Client | None = None
@@ -380,26 +386,49 @@ def call_vision_model(
                 continue
             raise RuntimeError(last_err)
 
-        # OpenAI-compatible (OpenAI, Grok, OpenRouter, Groq, Mistral, DeepSeek, Ollama, LM Studio, custom)
+        # OpenAI-compatible & Sarvam V2 (Sarvam, OpenAI, Grok, OpenRouter, Groq, Mistral, DeepSeek, Ollama, LM Studio, custom)
         url = f"{base_url}/chat/completions"
-        user_content: list[dict[str, Any]] = [{"type": "text", "text": prompt_text}]
-        if b64_jpeg:
-            user_content.append(
-                {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64_jpeg}", "detail": "low"}}
-            )
-        payload = {
+        is_sarvam = kind == "sarvam" or "api.sarvam.ai" in base_url.lower()
+        model_lower = model.lower()
+        attach_image = bool(b64_jpeg) and not (is_sarvam and model_lower in _SARVAM_TEXT_ONLY_MODELS)
+        effective_prompt = prompt_text
+        if b64_jpeg and is_sarvam and not attach_image:
+            effective_prompt += "\n\nNOTE: Selected model is text-only; screenshot omitted. Rely on UI ELEMENTS and WINDOWS."
+
+        user_content: list[dict[str, Any]] = [{"type": "text", "text": effective_prompt}]
+        if attach_image:
+            img_url_obj: dict[str, Any] = {"url": f"data:image/jpeg;base64,{b64_jpeg}"}
+            if not is_sarvam:
+                img_url_obj["detail"] = "low"
+            user_content.append({"type": "image_url", "image_url": img_url_obj})
+
+        max_tokens = 400
+        payload: dict[str, Any] = {
             "model": model,
             "temperature": 0.1,
-            "max_tokens": 400,
+            "max_tokens": max_tokens,
             "messages": [
                 {"role": "system", "content": SYSTEM_PROMPT},
                 {"role": "user", "content": user_content},
             ],
         }
+        if is_sarvam:
+            payload["response_format"] = {"type": "json_object"}
+            if model_lower in _SARVAM_DISABLE_REASONING_MODELS:
+                payload["reasoning_effort"] = "none"
+            elif model_lower in _SARVAM_ALWAYS_REASONING_MODELS:
+                payload["reasoning_effort"] = "low"
+                payload["max_tokens"] = 1500
+
         headers = {"Content-Type": "application/json"}
         if api_key:
             headers["Authorization"] = f"Bearer {api_key}"
+            if is_sarvam:
+                headers["api-subscription-key"] = api_key
         resp = _post_with_retry(client, url, headers=headers, json_payload=payload, timeout=timeout, on_retry=on_retry)
+        if is_sarvam and resp.status_code == 400 and "response_format" in resp.text.lower():
+            payload.pop("response_format", None)
+            resp = _post_with_retry(client, url, headers=headers, json_payload=payload, timeout=timeout, on_retry=on_retry)
         if resp.status_code < 400:
             data = _safe_json(resp, base_url)
             choices = data.get("choices")

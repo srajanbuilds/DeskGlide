@@ -31,6 +31,18 @@ PROVIDER_PRESETS: dict[str, dict[str, Any]] = {
         "supports_live": True,
         "needs_key": True,
     },
+    "sarvam": {
+        "label": "Sarvam AI (Gemma 4 / GLM / DeepSeek / Indic)",
+        "kind": "sarvam",
+        "base_url": "https://api.sarvam.ai/v2",
+        "default_model": "gemma4",
+        "models": ["gemma4", "qwen38-27b", "deepseekv4.1-flash-1214", "glm5.3-flash"],
+        "key_url": "https://dashboard.sarvam.ai",
+        "env_var": "SARVAM_API_KEY",
+        "supports_audio_stt": True,
+        "supports_live": False,
+        "needs_key": True,
+    },
     "openai": {
         "label": "OpenAI",
         "kind": "openai",
