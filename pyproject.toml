@@ -21,6 +21,7 @@ dependencies = [
     "numpy>=1.26",
     "python-chess>=1.10",
     "psutil>=6.0",
+    "vosk>=0.3.45",
 ]
 
 [project.scripts]

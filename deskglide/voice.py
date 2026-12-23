@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import base64
 import io
+import re
 import subprocess
 import threading
+import time
 import wave
 from typing import Any
 
@@ -306,6 +308,61 @@ def transcribe_wav(wav_bytes: bytes, settings: Settings) -> str:
 
 
 _tts_lock = threading.Lock()
+_tts_last_end: float = 0.0
+_chime_wav_cache: bytes | None = None
+
+
+def is_speaking(cooldown: float = 0.45) -> bool:
+    """Return True while DeskGlide TTS is actively playing or within trailing cooldown."""
+    return _tts_lock.locked() or (time.monotonic() - _tts_last_end) < cooldown
+
+
+def _build_chime_wav() -> bytes:
+    """Generate a subtle two-tone wake confirmation chime (16 kHz mono WAV)."""
+    global _chime_wav_cache
+    if _chime_wav_cache is not None:
+        return _chime_wav_cache
+    sr = SAMPLE_RATE
+    parts = []
+    for freq, dur_s in ((660.0, 0.065), (880.0, 0.085)):
+        n = int(sr * dur_s)
+        t = np.arange(n, dtype=np.float32) / sr
+        env = np.sin(np.pi * np.arange(n, dtype=np.float32) / max(1, n - 1))
+        tone = (np.sin(2.0 * np.pi * freq * t) * env * 5200.0).astype(np.int16)
+        parts.append(tone)
+    pcm = np.concatenate(parts)
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sr)
+        wf.writeframes(pcm.tobytes())
+    _chime_wav_cache = buf.getvalue()
+    return _chime_wav_cache
+
+
+def play_wake_chime() -> None:
+    """Play the non-blocking wake chime on Windows."""
+    try:
+        import winsound
+
+        winsound.PlaySound(_build_chime_wav(), winsound.SND_MEMORY | winsound.SND_ASYNC)
+    except Exception:
+        pass
+
+
+def strip_wake_phrase(text: str, wake_phrase: str) -> str:
+    """Remove a leading wake phrase (if transcribed) from a voice command."""
+    clean = (text or "").strip()
+    phrase = re.sub(r"\s+", " ", (wake_phrase or "").strip())
+    if not clean or not phrase:
+        return clean
+    words = [re.escape(w) for w in phrase.split(" ") if w]
+    if not words:
+        return clean
+    pattern = r"^\s*" + r"[\s,.-]+".join(words) + r"(?:[\s,.:;!?-]+|$)"
+    stripped = re.sub(pattern, "", clean, count=1, flags=re.IGNORECASE).strip()
+    return stripped
 
 
 def _speak_sarvam_tts(clean: str, settings: Settings) -> bool:
@@ -375,6 +432,8 @@ def speak_async(text: str, settings: Settings | None = None) -> None:
         except Exception:
             pass
         finally:
+            global _tts_last_end
+            _tts_last_end = time.monotonic()
             _tts_lock.release()
 
     threading.Thread(target=_run, name="DeskGlideTTS", daemon=True).start()

@@ -16,6 +16,7 @@ DATA_DIR = Path(os.environ.get("USERPROFILE", str(Path.home()))) / ".deskglide"
 SETTINGS_FILE = DATA_DIR / "settings.json"
 MEMORY_FILE = DATA_DIR / "memory.json"
 RUNS_DIR = DATA_DIR / "runs"
+MODELS_DIR = DATA_DIR / "models"
 
 PROVIDER_PRESETS: dict[str, dict[str, Any]] = {
     "gemini": {
@@ -186,6 +187,12 @@ class Settings:
     mcp_http_port: int = 47821
     mcp_token: str = ""
     pinned_tasks: list[str] = field(default_factory=list)
+    wake_word_enabled: bool = False
+    wake_trigger: str = "double_snap"  # "double_snap" | "phrase"
+    wake_phrase: str = "hey glide"
+    wake_model_lang: str = "en-us"  # "en-us" | "en-in"
+    wake_sensitivity: str = "balanced"  # "low" | "balanced" | "high"
+    wake_silence_seconds: float = 1.4
 
     def ensure_defaults(self) -> None:
         if self.provider not in PROVIDER_PRESETS:
@@ -198,6 +205,18 @@ class Settings:
             self.live_model = PROVIDER_PRESETS["gemini"]["live_model"]
         if not self.mcp_token:
             self.mcp_token = secrets.token_urlsafe(24)
+        if self.wake_trigger not in {"double_snap", "phrase"}:
+            self.wake_trigger = "double_snap"
+        if self.wake_model_lang not in {"en-us", "en-in"}:
+            self.wake_model_lang = "en-us"
+        if self.wake_sensitivity not in {"low", "balanced", "high"}:
+            self.wake_sensitivity = "balanced"
+        if not self.wake_phrase.strip():
+            self.wake_phrase = "hey glide"
+        try:
+            self.wake_silence_seconds = max(0.5, min(3.0, float(self.wake_silence_seconds)))
+        except (TypeError, ValueError):
+            self.wake_silence_seconds = 1.4
 
 
 _lock = threading.RLock()
@@ -206,6 +225,7 @@ _lock = threading.RLock()
 def ensure_dirs() -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     RUNS_DIR.mkdir(parents=True, exist_ok=True)
+    MODELS_DIR.mkdir(parents=True, exist_ok=True)
 
 
 def load_settings() -> Settings:
