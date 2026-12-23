@@ -404,3 +404,40 @@ def test_bridge_test_connection_uses_unsaved_custom_url(monkeypatch) -> None:
     assert res["ok"] is True
     assert captured == {"url": "http://127.0.0.1:9999/v1", "provider": "custom", "model": "local-vlm"}
 
+
+def test_clean_api_key_and_gemini_thinking_fallback(monkeypatch) -> None:
+    import httpx
+    import deskglide.providers as prov
+    from deskglide.config import _clean_api_key
+
+    assert _clean_api_key('  "AIzaTest123"  ') == "AIzaTest123"
+    assert _clean_api_key("Bearer sk-abc-123") == "sk-abc-123"
+    assert _clean_api_key("`AQ.KeyValue`") == "AQ.KeyValue"
+
+    assert prov._gemini_thinking_config("gemini-flash-lite-latest") == {"thinkingLevel": "minimal"}
+    assert prov._gemini_thinking_config("gemini-flash-latest") == {"thinkingLevel": "low"}
+    assert prov._gemini_thinking_config("gemini-2.5-flash") == {"thinkingBudget": 0}
+
+    seen_cfgs: list[dict] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        gc = json.loads(req.content.decode("utf-8"))["generationConfig"]
+        seen_cfgs.append(gc)
+        if gc.get("thinkingConfig", {}).get("thinkingLevel") == "minimal":
+            return httpx.Response(400, text="Thinking level MINIMAL is not supported for this model.")
+        if "thinkingConfig" in gc:
+            return httpx.Response(400, json={"error": {"code": 400, "message": "Request contains an invalid argument.", "status": "INVALID_ARGUMENT"}})
+        return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": '{"action":"done","message":"ok"}'}]}}]})
+
+    monkeypatch.setattr(prov, "_custom_client_override", httpx.Client(transport=httpx.MockTransport(handler)))
+    monkeypatch.setattr(prov, "get_api_key", lambda _p: "fake-key")
+    res = prov.call_vision_model(Settings(provider="gemini", model="gemini-3.5-flash-lite"), prompt_text="hi")
+    assert res == {"action": "done", "message": "ok"}
+    assert [c.get("thinkingConfig") for c in seen_cfgs] == [
+        {"thinkingLevel": "minimal"},
+        {"thinkingLevel": "low"},
+        None,
+    ]
+    assert seen_cfgs[-1]["maxOutputTokens"] == 1024
+
+

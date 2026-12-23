@@ -99,10 +99,9 @@ def _extract_json(text: str) -> dict[str, Any]:
     except Exception:
         pass
     start = raw.find("{")
-    end = raw.rfind("}")
-    if start != -1 and end > start:
+    if start != -1:
         try:
-            obj = json.loads(raw[start : end + 1])
+            obj, _ = json.JSONDecoder().raw_decode(raw[start:])
             if isinstance(obj, dict):
                 return obj
         except Exception:
@@ -252,6 +251,18 @@ def _post_with_retry(
     raise RuntimeError("Request failed after retries.")
 
 
+def _gemini_thinking_config(model: str) -> dict[str, Any] | None:
+    """Choose a compatible low-latency thinkingConfig for the target Gemini model."""
+    m = model.lower()
+    if "2.5" in m:
+        return {"thinkingBudget": 0}
+    if "flash-latest" in m and "lite" not in m:
+        return {"thinkingLevel": "low"}
+    if "3." in m or "3-" in m or "latest" in m:
+        return {"thinkingLevel": "minimal"}
+    return None
+
+
 def _call_gemini(
     client: httpx.Client,
     base_url: str,
@@ -266,23 +277,35 @@ def _call_gemini(
     parts: list[dict[str, Any]] = [{"text": prompt_text}]
     if b64_jpeg:
         parts.append({"inline_data": {"mime_type": "image/jpeg", "data": b64_jpeg}})
+    thinking_cfg = _gemini_thinking_config(model)
+    gen_cfg: dict[str, Any] = {
+        "temperature": 0.1,
+        "maxOutputTokens": 400 if thinking_cfg in (None, {"thinkingBudget": 0}, {"thinkingLevel": "minimal"}) else 1024,
+        "responseMimeType": "application/json",
+    }
+    if thinking_cfg is not None:
+        gen_cfg["thinkingConfig"] = thinking_cfg
     payload: dict[str, Any] = {
         "system_instruction": {"parts": [{"text": SYSTEM_PROMPT}]},
         "contents": [{"role": "user", "parts": parts}],
-        "generationConfig": {
-            "temperature": 0.1,
-            "maxOutputTokens": 400,
-            "responseMimeType": "application/json",
-            # Turn off thinking tokens for instant UI actions when supported
-            "thinkingConfig": {"thinkingBudget": 0},
-        },
+        "generationConfig": gen_cfg,
     }
     headers = {"x-goog-api-key": api_key, "Content-Type": "application/json"}
     resp = _post_with_retry(client, url, headers=headers, json_payload=payload, timeout=timeout, on_retry=on_retry)
-    # Retry once cleanly without thinkingConfig if this model rejects that field
-    if resp.status_code == 400 and "thinking" in resp.text.lower():
-        payload["generationConfig"].pop("thinkingConfig", None)
-        resp = _post_with_retry(client, url, headers=headers, json_payload=payload, timeout=timeout, on_retry=on_retry)
+    # Downgrade or strip thinkingConfig if this model rejects the requested thinking setting
+    if resp.status_code == 400 and "thinkingConfig" in gen_cfg:
+        err_l = resp.text.lower()
+        if "minimal" in err_l and gen_cfg["thinkingConfig"].get("thinkingLevel") == "minimal":
+            gen_cfg["thinkingConfig"] = {"thinkingLevel": "low"}
+            gen_cfg["maxOutputTokens"] = 1024
+            resp = _post_with_retry(client, url, headers=headers, json_payload=payload, timeout=timeout, on_retry=on_retry)
+            err_l = resp.text.lower()
+        if resp.status_code == 400 and (
+            "thinking" in err_l or "invalid argument" in err_l or "invalid_argument" in err_l
+        ):
+            gen_cfg.pop("thinkingConfig", None)
+            gen_cfg["maxOutputTokens"] = 1024
+            resp = _post_with_retry(client, url, headers=headers, json_payload=payload, timeout=timeout, on_retry=on_retry)
     if resp.status_code >= 400:
         return resp.status_code, "", resp.text[:300]
     data = _safe_json(resp, "Gemini")

@@ -23,7 +23,7 @@ PROVIDER_PRESETS: dict[str, dict[str, Any]] = {
         "kind": "gemini",
         "base_url": "https://generativelanguage.googleapis.com/v1beta",
         "default_model": "gemini-flash-lite-latest",
-        "models": ["gemini-flash-lite-latest", "gemini-flash-latest", "gemini-2.5-flash"],
+        "models": ["gemini-flash-lite-latest", "gemini-3.5-flash-lite", "gemini-flash-latest", "gemini-3.5-flash"],
         "live_model": "gemini-3.1-flash-live-preview",
         "key_url": "https://aistudio.google.com/apikey",
         "env_var": "GEMINI_API_KEY",
@@ -230,6 +230,16 @@ def save_settings(settings: Settings) -> None:
 # --- API Key storage via Windows Credential Manager (keyring) ---
 
 
+def _clean_api_key(value: str) -> str:
+    """Normalize pasted API keys by removing surrounding quotes, whitespace, or 'Bearer ' prefix."""
+    k = (value or "").strip()
+    if len(k) >= 2 and k[0] == k[-1] and k[0] in {'"', "'", "`"}:
+        k = k[1:-1].strip()
+    if k.lower().startswith("bearer "):
+        k = k[7:].strip()
+    return k
+
+
 def get_api_key(provider: str) -> str:
     """Retrieve API key from Windows Credential Manager, falling back to env var."""
     key = ""
@@ -238,19 +248,19 @@ def get_api_key(provider: str) -> str:
 
         val = keyring.get_password(KEYRING_SERVICE, f"api_key:{provider}")
         if val:
-            key = val.strip()
+            key = _clean_api_key(val)
     except Exception:
         pass
     if not key:
         env_var = PROVIDER_PRESETS.get(provider, {}).get("env_var", "")
         if env_var:
-            key = os.environ.get(env_var, "").strip()
+            key = _clean_api_key(os.environ.get(env_var, ""))
     return key
 
 
 def set_api_key(provider: str, value: str) -> bool:
     """Store or delete API key in Windows Credential Manager."""
-    value = value.strip()
+    value = _clean_api_key(value)
     try:
         import keyring
 
