@@ -5,6 +5,8 @@
     running: false,
     paused: false,
     liveActive: false,
+    wakeActive: false,
+    wakeState: "off",
   };
 
   const $ = (id) => document.getElementById(id);
@@ -35,6 +37,29 @@
     $("pauseBtn").hidden = !state.running;
     $("pauseBtn").textContent = state.paused ? "Resume" : "Pause";
     $("runBtn").textContent = state.running ? "Steer" : "Run";
+  }
+
+  function syncWakeUI() {
+    const enabled = !!state.settings.wake_word_enabled || state.wakeActive;
+    const isPhrase = ($("wakeTriggerSelect")?.value || state.settings.wake_trigger || "double_snap") === "phrase";
+    const btn = $("wakeBtn");
+    if (btn) {
+      btn.classList.toggle("wake-on", enabled);
+      btn.classList.toggle("recording", state.wakeState === "listening");
+      if (state.wakeState === "listening") {
+        btn.textContent = "Listening...";
+      } else if (enabled) {
+        btn.textContent = isPhrase ? "Phrase Wake: On" : "Snap Wake: On";
+      } else {
+        btn.textContent = isPhrase ? "Phrase Wake: Off" : "Snap Wake: Off";
+      }
+    }
+    const phraseWrap = $("wakePhraseWrap");
+    const sensWrap = $("wakeSensitivityWrap");
+    const phraseMsg = $("wakePhraseMsg");
+    if (phraseWrap) phraseWrap.hidden = !isPhrase;
+    if (sensWrap) sensWrap.style.opacity = isPhrase ? "0.5" : "1";
+    if (phraseMsg) phraseMsg.hidden = !isPhrase;
   }
 
   function updateProviderMeta() {
@@ -240,6 +265,22 @@
       case "live_text":
         addFeedItem(ev.text, "info", "Live");
         break;
+      case "wake_state":
+        state.wakeActive = !!ev.active;
+        state.wakeState = ev.state || (ev.active ? "armed" : "off");
+        if (ev.trigger) state.settings.wake_trigger = ev.trigger;
+        state.settings.wake_word_enabled = !!ev.active;
+        if ($("wakeEnabledChk")) $("wakeEnabledChk").checked = !!ev.active;
+        if (ev.state === "listening") {
+          setStatus("Listening...", "recording");
+        } else if (ev.state === "loading") {
+          setStatus("Loading Wake...", "running");
+        } else if (ev.state === "armed" && !state.running) {
+          setStatus("Ready", "");
+        }
+        syncWakeUI();
+        if (ev.message) addFeedItem(ev.message, ev.state === "error" ? "warn" : "info");
+        break;
       case "confirm":
         $("confirmText").textContent = ev.reason || "Approve this action?";
         $("confirmModal").hidden = false;
@@ -284,6 +325,13 @@
     $("sttModeSelect").value = state.settings.stt_mode || "provider";
     $("langSelect").value = state.settings.language || "auto";
     $("whisperUrlInput").value = state.settings.whisper_url || "http://127.0.0.1:8178/v1";
+    $("wakeEnabledChk").checked = !!state.settings.wake_word_enabled;
+    $("wakeTriggerSelect").value = state.settings.wake_trigger || "double_snap";
+    $("wakeSensitivitySelect").value = state.settings.wake_sensitivity || "balanced";
+    $("wakePhraseInput").value = state.settings.wake_phrase || "hey glide";
+    $("wakeLangSelect").value = state.settings.wake_model_lang || "en-us";
+    state.wakeActive = !!data.wake_active;
+    state.wakeState = data.wake_active ? "armed" : "off";
     $("confirmRiskyChk").checked = state.settings.confirm_risky !== false;
     $("pauseMouseChk").checked = state.settings.pause_on_mouse !== false;
     $("overlayChk").checked = state.settings.show_overlay !== false;
@@ -300,6 +348,7 @@
     renderPinned(state.settings.pinned_tasks || []);
     updateProviderMeta();
     syncRunButtons();
+    syncWakeUI();
   }
 
   // Events
@@ -311,6 +360,20 @@
   $("micBtn").onclick = () => window.pywebview.api.toggle_mic();
   $("liveBtn").onclick = () => window.pywebview.api.toggle_live();
   $("muteBtn").onclick = () => window.pywebview.api.toggle_live_mute();
+  $("wakeBtn").onclick = async () => {
+    const res = await window.pywebview.api.toggle_wake_word();
+    state.settings.wake_word_enabled = !!res.enabled;
+    state.wakeActive = !!res.active;
+    state.wakeState = res.enabled ? "armed" : "off";
+    if ($("wakeEnabledChk")) $("wakeEnabledChk").checked = !!res.enabled;
+    syncWakeUI();
+  };
+  $("wakeTriggerSelect").onchange = () => syncWakeUI();
+  $("wakePhraseInput").onblur = async () => {
+    if ($("wakeTriggerSelect").value !== "phrase") return;
+    const v = await window.pywebview.api.validate_wake_phrase($("wakePhraseInput").value, $("wakeLangSelect").value);
+    $("wakePhraseMsg").textContent = v.message || "";
+  };
   $("clearFeedBtn").onclick = () => { $("feed").innerHTML = `<div class="empty">Cleared.</div>`; };
   $("approveBtn").onclick = () => { $("confirmModal").hidden = true; window.pywebview.api.respond_confirm(true); };
   $("denyBtn").onclick = () => { $("confirmModal").hidden = true; window.pywebview.api.respond_confirm(false); };
@@ -329,36 +392,64 @@
     e.preventDefault();
     if (e.currentTarget.dataset.url) window.pywebview.api.open_url(e.currentTarget.dataset.url);
   };
-  $("saveKeyBtn").onclick = async () => {
-    const pid = $("providerSelect").value;
-    const res = await window.pywebview.api.save_api_key(pid, $("apiKeyInput").value);
+  async function saveApiKeyValue(pid, rawValue) {
+    const res = await window.pywebview.api.save_api_key(pid, rawValue);
     $("apiKeyInput").value = "";
     const p = state.providers.find((x) => x.id === pid);
     if (p) p.has_key = !!res.has_key;
     updateProviderMeta();
+    if (!res.ok) {
+      $("keyStatus").textContent = "Failed to save key to Windows Credential Manager.";
+    }
+    return res;
+  }
+
+  $("saveKeyBtn").onclick = async () => {
+    const pid = $("providerSelect").value;
+    await saveApiKeyValue(pid, $("apiKeyInput").value);
   };
   $("saveSettingsBtn").onclick = async () => {
+    const pid = $("providerSelect").value;
+    if ($("apiKeyInput").value.trim()) {
+      await saveApiKeyValue(pid, $("apiKeyInput").value);
+    }
     const patch = {
-      provider: $("providerSelect").value,
+      provider: pid,
       model: $("modelInput").value.trim(),
       custom_base_url: $("customUrlInput").value.trim(),
       stt_mode: $("sttModeSelect").value,
       language: $("langSelect").value,
       whisper_url: $("whisperUrlInput").value.trim(),
+      wake_word_enabled: $("wakeEnabledChk").checked,
+      wake_trigger: $("wakeTriggerSelect").value,
+      wake_sensitivity: $("wakeSensitivitySelect").value,
+      wake_phrase: $("wakePhraseInput").value.trim() || "hey glide",
+      wake_model_lang: $("wakeLangSelect").value,
       confirm_risky: $("confirmRiskyChk").checked,
       pause_on_mouse: $("pauseMouseChk").checked,
       show_overlay: $("overlayChk").checked,
       tts_enabled: $("ttsChk").checked,
     };
-    await window.pywebview.api.save_settings(patch);
+    if (patch.wake_trigger === "phrase") {
+      const v = await window.pywebview.api.validate_wake_phrase(patch.wake_phrase, patch.wake_model_lang);
+      $("wakePhraseMsg").textContent = v.message || "";
+    }
+    const res = await window.pywebview.api.save_settings(patch);
+    if (res && res.settings) state.settings = res.settings;
+    state.wakeActive = !!state.settings.wake_word_enabled;
     updateProviderMeta();
+    syncWakeUI();
     $("settingsMsg").textContent = "Saved!";
     setTimeout(() => ($("settingsMsg").textContent = ""), 2000);
   };
   $("testConnBtn").onclick = async () => {
+    const pid = $("providerSelect").value;
+    if ($("apiKeyInput").value.trim()) {
+      await saveApiKeyValue(pid, $("apiKeyInput").value);
+    }
     $("settingsMsg").textContent = "Testing...";
     const res = await window.pywebview.api.test_connection(
-      $("providerSelect").value,
+      pid,
       $("modelInput").value.trim(),
       $("customUrlInput").value.trim()
     );

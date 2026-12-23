@@ -49,6 +49,7 @@
       <div class="live-bar">
         <button id="liveBtn" class="btn live">Start Live Mode</button>
         <button id="muteBtn" class="btn ghost" disabled>Mute</button>
+        <button id="wakeBtn" class="btn ghost" title="Hands-free double-snap or custom phrase">Snap Wake: Off</button>
         <button id="pauseBtn" class="btn ghost" hidden>Pause</button>
         <button id="stopBtn" class="btn danger" hidden>Stop</button>
       </div>
@@ -64,7 +65,7 @@
         <button id="clearFeedBtn" class="link-btn">Clear</button>
       </div>
       <div id="feed" class="feed">
-        <div class="empty">No active task yet. Paste a free Gemini key in Settings, pick Ollama, or click <b>Demo</b>.</div>
+        <div class="empty">No active task yet. Paste a Sarvam or Gemini key in Settings, pick Ollama, or click <b>Demo</b>.</div>
       </div>
     </section>
 
@@ -76,7 +77,7 @@
       </label>
       <label class="field">
         <span>Model (pick or type)</span>
-        <input id="modelInput" type="text" list="modelOptions" placeholder="e.g. gemini-flash-lite-latest" />
+        <input id="modelInput" type="text" list="modelOptions" placeholder="e.g. gemma4 or gemini-flash-lite-latest" />
         <datalist id="modelOptions"></datalist>
       </label>
       <label class="field" id="customUrlWrap">
@@ -120,11 +121,47 @@
         <input id="whisperUrlInput" type="text" placeholder="http://127.0.0.1:8178/v1" />
       </label>
 
+      <div class="card">
+        <h3>Hands-Free Wake Mode (Local)</h3>
+        <label class="toggle"><input type="checkbox" id="wakeEnabledChk" /> Always listen locally for wake trigger</label>
+        <div class="grid-2">
+          <label class="field">
+            <span>Wake Trigger</span>
+            <select id="wakeTriggerSelect">
+              <option value="double_snap">Double Finger-Snap (Default)</option>
+              <option value="phrase">Custom Wake Phrase (Vosk)</option>
+            </select>
+          </label>
+          <label class="field" id="wakeSensitivityWrap">
+            <span>Snap Sensitivity</span>
+            <select id="wakeSensitivitySelect">
+              <option value="low">Low (quiet room)</option>
+              <option value="balanced">Balanced</option>
+              <option value="high">High (soft snaps)</option>
+            </select>
+          </label>
+        </div>
+        <div id="wakePhraseWrap" class="grid-2" hidden>
+          <label class="field">
+            <span>Custom Wake Phrase</span>
+            <input id="wakePhraseInput" type="text" placeholder="e.g. hey glide, computer" />
+          </label>
+          <label class="field">
+            <span>Phrase Accent</span>
+            <select id="wakeLangSelect">
+              <option value="en-us">English (US)</option>
+              <option value="en-in">English (India)</option>
+            </select>
+          </label>
+        </div>
+        <small id="wakePhraseMsg" class="muted" hidden></small>
+      </div>
+
       <div class="toggles">
         <label class="toggle"><input type="checkbox" id="confirmRiskyChk" /> Ask before risky actions (send/delete/pay)</label>
         <label class="toggle"><input type="checkbox" id="pauseMouseChk" /> Pause automatically when I move the mouse</label>
         <label class="toggle"><input type="checkbox" id="overlayChk" /> Show gliding ring &amp; highlight overlay</label>
-        <label class="toggle"><input type="checkbox" id="ttsChk" /> Speak final answers (Windows TTS)</label>
+        <label class="toggle"><input type="checkbox" id="ttsChk" /> Speak final answers (Sarvam Bulbul / Windows TTS)</label>
       </div>
 
       <div class="save-row">

@@ -89,6 +89,7 @@ textarea { resize: none; line-height: 1.4; }
 .btn.danger { background: rgba(244, 63, 94, 0.2); border-color: rgba(244, 63, 94, 0.55); color: #fda4af; }
 .btn.live { flex: 1; background: rgba(52, 211, 153, 0.14); border-color: rgba(52, 211, 153, 0.4); color: #6ee7b7; }
 .btn.live.active { background: rgba(244, 63, 94, 0.2); border-color: rgba(244, 63, 94, 0.6); color: #fda4af; }
+.btn.wake-on { background: rgba(56, 189, 248, 0.16); border-color: rgba(56, 189, 248, 0.55); color: #7dd3fc; }
 .btn.recording { background: rgba(244, 63, 94, 0.35); border-color: #fb7185; color: #fff; }
 
 .live-bar { display: flex; gap: 6px; }
@@ -131,6 +132,7 @@ kbd {
 .field-row { display: flex; justify-content: space-between; align-items: center; }
 .inline { display: flex; gap: 6px; }
 .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.grid-2[hidden] { display: none; }
 .muted { color: var(--muted); font-size: 11px; }
 
 .toggles { display: flex; flex-direction: column; gap: 7px; padding: 4px 0; }

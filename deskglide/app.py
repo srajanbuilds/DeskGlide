@@ -32,7 +32,8 @@ from deskglide.mcp_server import McpHttpServer
 from deskglide.overlay import ScreenOverlay
 from deskglide.providers import test_provider_connection
 from deskglide.tray import TrayIcon
-from deskglide.voice import VoiceRecorder, transcribe_wav
+from deskglide.voice import VoiceRecorder, strip_wake_phrase, transcribe_wav
+from deskglide.wake import WakeListener, validate_wake_phrase
 from deskglide.win32_core import enable_dpi_awareness, exclude_window_from_capture, list_visible_windows
 
 UI_DIR = Path(__file__).parent / "ui"
@@ -71,6 +72,7 @@ class DeskGlideBridge:
             "running": self._app.agent.running,
             "paused": self._app.agent.paused,
             "live_active": self._app.live.active,
+            "wake_active": self._app.wake.active,
             "mcp_url": f"http://127.0.0.1:{s.mcp_http_port}/mcp" if s.mcp_http_enabled else "",
         }
 
@@ -88,6 +90,11 @@ class DeskGlideBridge:
                     setattr(s, k, int(v))
                 except (ValueError, TypeError):
                     continue
+            elif isinstance(cur, float):
+                try:
+                    setattr(s, k, float(v))
+                except (ValueError, TypeError):
+                    continue
             elif isinstance(cur, list):
                 if isinstance(v, list):
                     setattr(s, k, [str(x).strip() for x in v if str(x).strip()])
@@ -97,6 +104,8 @@ class DeskGlideBridge:
         save_settings(s)
         self._app.live.settings = s
         self._app.sync_mcp_http()
+        if hasattr(self._app, "sync_wake_word"):
+            self._app.sync_wake_word()
         return {"ok": True, "settings": asdict(s)}
 
     def save_api_key(self, provider: str, value: str) -> dict[str, Any]:
@@ -152,21 +161,32 @@ class DeskGlideBridge:
     def toggle_mic(self) -> dict[str, Any]:
         if self._app.recorder.recording:
             wav = self._app.recorder.stop_wav()
+            self._app.wake.resume("ptt")
             self._app.emit({"type": "mic_state", "recording": False})
             if wav:
                 threading.Thread(target=self._app.transcribe_and_run, args=(wav,), daemon=True).start()
             return {"recording": False}
+        self._app.wake.pause("ptt")
         ok = self._app.recorder.start()
+        if not ok:
+            self._app.wake.resume("ptt")
         self._app.emit({"type": "mic_state", "recording": ok})
         if not ok:
             self._app.emit({"type": "error", "message": "Could not open microphone. Check Windows mic permissions."})
         return {"recording": ok}
 
+    def toggle_wake_word(self) -> dict[str, Any]:
+        s = self._app.settings
+        s.wake_word_enabled = not s.wake_word_enabled
+        save_settings(s)
+        self._app.sync_wake_word()
+        return {"enabled": s.wake_word_enabled, "active": self._app.wake.active}
+
+    def validate_wake_phrase(self, phrase: str, lang: str = "en-us") -> dict[str, Any]:
+        return validate_wake_phrase(phrase, lang=lang)
+
     def toggle_live(self) -> dict[str, Any]:
-        if self._app.live.active:
-            self._app.live.stop()
-        else:
-            self._app.live.start()
+        self._app.toggle_live()
         return {"active": self._app.live.active}
 
     def toggle_live_mute(self) -> dict[str, Any]:
@@ -208,6 +228,11 @@ class DeskGlideApp:
             on_event=self.emit,
             on_command=lambda goal: self.agent.start_task(goal),
         )
+        self.wake = WakeListener(
+            get_settings=lambda: self.settings,
+            on_command_wav=lambda wav: self.transcribe_and_run(wav, from_wake=True),
+            on_event=self.emit,
+        )
         self.mcp_http: McpHttpServer | None = None
         self.window = None
         self.hooks = GlobalHooks(
@@ -219,7 +244,8 @@ class DeskGlideApp:
         self.tray = TrayIcon(
             on_show=self._show_window,
             on_stop=self._on_emergency_stop,
-            on_toggle_live=lambda: self.live.stop() if self.live.active else self.live.start(),
+            on_toggle_live=self.toggle_live,
+            on_toggle_wake=self._toggle_wake_from_tray,
             on_quit=self._quit,
         )
 
@@ -234,23 +260,56 @@ class DeskGlideApp:
             pass
 
     def _on_ptt_down(self) -> None:
+        self.wake.pause("ptt")
         if self.recorder.start():
             self.emit({"type": "mic_state", "recording": True})
+        else:
+            self.wake.resume("ptt")
 
     def _on_ptt_up(self) -> None:
         wav = self.recorder.stop_wav()
+        self.wake.resume("ptt")
         self.emit({"type": "mic_state", "recording": False})
         if wav:
             self.transcribe_and_run(wav)
 
-    def transcribe_and_run(self, wav_bytes: bytes) -> None:
+    def toggle_live(self) -> None:
+        if self.live.active:
+            self.live.stop()
+            self.wake.resume("live")
+        else:
+            self.wake.pause("live")
+            self.live.start()
+            if not self.live.active:
+                self.wake.resume("live")
+
+    def _toggle_wake_from_tray(self) -> None:
+        self.settings.wake_word_enabled = not self.settings.wake_word_enabled
+        save_settings(self.settings)
+        self.sync_wake_word()
+
+    def sync_wake_word(self) -> None:
+        if self.settings.wake_word_enabled:
+            if self.wake.active:
+                self.wake.reload_settings()
+            else:
+                self.wake.start()
+        elif self.wake.active:
+            self.wake.stop()
+
+    def transcribe_and_run(self, wav_bytes: bytes, *, from_wake: bool = False) -> None:
         self.emit({"type": "status", "status": "transcribing", "message": "Transcribing voice..."})
         try:
             text = transcribe_wav(wav_bytes, self.settings)
+            if from_wake and self.settings.wake_trigger == "phrase":
+                text = strip_wake_phrase(text, self.settings.wake_phrase)
             if not text:
                 self.emit({"type": "status", "status": "idle", "message": "Didn't catch any speech."})
                 return
             self.emit({"type": "transcript", "text": text})
+            if from_wake and self.agent.running and text.lower().strip(" .!?") in {"stop", "cancel", "abort", "stop task"}:
+                self.agent.stop("Stopped by voice command")
+                return
             self.agent.start_task(text)
         except Exception as exc:
             self.emit({"type": "error", "message": f"Voice error: {exc}"})
@@ -300,6 +359,7 @@ class DeskGlideApp:
     def shutdown(self) -> None:
         self.agent.stop("Shutting down")
         self.live.stop()
+        self.wake.stop()
         self.hooks.stop()
         self.overlay.stop()
         self.tray.stop()
@@ -313,6 +373,7 @@ class DeskGlideApp:
         self.hooks.start()
         self.tray.start()
         self.sync_mcp_http()
+        self.sync_wake_word()
 
         bridge = DeskGlideBridge(self)
         html_path = (UI_DIR / "index.html").resolve().as_uri()
