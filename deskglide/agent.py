@@ -204,7 +204,7 @@ class DesktopAgent:
                 final_ok = True
                 self.on_event({"type": "done", "status": "ok", "message": final_msg})
                 if settings.tts_enabled:
-                    speak_async(f"The answer is {calc_res}")
+                    speak_async(f"The answer is {calc_res}", settings=settings)
                 return
 
             # Smart Chess mode: legal-move tracking, built-in engine (+ optional Stockfish), and self-play loop
@@ -267,14 +267,14 @@ class DesktopAgent:
                     final_msg = str(action.get("message", "Done."))
                     self.on_event({"type": "done", "status": "ok", "message": final_msg})
                     if settings.tts_enabled:
-                        speak_async(final_msg)
+                        speak_async(final_msg, settings=settings)
                     break
 
                 if kind == "ask_user":
                     final_msg = str(action.get("message", "I need your input to continue."))
                     self.on_event({"type": "done", "status": "ask", "message": final_msg})
                     if settings.tts_enabled:
-                        speak_async(final_msg)
+                        speak_async(final_msg, settings=settings)
                     break
 
                 # Resolve target UI element + pre-click verification (defensively coerce element_id)
@@ -304,7 +304,7 @@ class DesktopAgent:
                     final_msg = decision.blocked_reason
                     self.on_event({"type": "done", "status": "blocked", "message": final_msg})
                     if settings.tts_enabled:
-                        speak_async(final_msg)
+                        speak_async(final_msg, settings=settings)
                     break
 
                 # Enforce read-only Preview / Teach modes before confirm modals (no physical execution happens)
@@ -411,7 +411,7 @@ class DesktopAgent:
                 self.on_event({"type": "done", "status": "ok", "message": msg})
                 history.append({"summary": msg})
                 if settings.tts_enabled:
-                    speak_async(msg)
+                    speak_async(msg, settings=settings)
                 return True
 
             # If it's not our turn in self-play, wait for the opponent's move
@@ -526,7 +526,7 @@ class DesktopAgent:
             if not self_play:
                 self.on_event({"type": "done", "status": "ok", "message": step_msg})
                 if settings.tts_enabled:
-                    speak_async(f"Played {san}")
+                    speak_async(f"Played {san}", settings=settings)
                 return True
 
         msg = f"Chess self-play stopped after {played_count} moves."

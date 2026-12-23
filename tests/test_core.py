@@ -471,6 +471,48 @@ def test_sarvam_vision_reasoning_and_fallback_mocked(monkeypatch) -> None:
     }
 
 
+def test_sarvam_stt_and_tts_mocked(monkeypatch) -> None:
+    import base64
+    import sys
+    from types import SimpleNamespace
+    import httpx
+    from deskglide import voice
+
+    monkeypatch.setattr(voice, "get_api_key", lambda p: "sk-sarvam-test" if p == "sarvam" else "")
+    calls: list[dict] = []
+
+    class _FakeClient:
+        def post(self, url, **kw):
+            calls.append({"url": url, **kw})
+            if "speech-to-text" in url:
+                return httpx.Response(200, json={"transcript": "Notepad kholo"})
+            wav_b64 = base64.b64encode(b"RIFF....WAVEfmt ").decode("ascii")
+            return httpx.Response(200, json={"audios": [wav_b64]})
+
+    monkeypatch.setattr(voice, "get_http_client", lambda **_k: _FakeClient())
+
+    # STT in hinglish mode uses saaras:v4 + codemix
+    txt = voice.transcribe_wav(b"RIFF....WAVEfmt ", Settings(provider="sarvam", language="hinglish"))
+    assert txt == "Notepad kholo"
+    assert calls[0]["url"] == "https://api.sarvam.ai/speech-to-text"
+    assert calls[0]["headers"]["api-subscription-key"] == "sk-sarvam-test"
+    assert calls[0]["data"] == {"model": "saaras:v4", "mode": "codemix", "language_code": "unknown"}
+
+    # TTS detects Devanagari -> hi-IN and plays via winsound
+    played: list[tuple[bytes, int]] = []
+    monkeypatch.setitem(
+        sys.modules,
+        "winsound",
+        SimpleNamespace(SND_MEMORY=4, PlaySound=lambda data, flags: played.append((data, flags))),
+    )
+    ok = voice._speak_sarvam_tts("नमस्ते", Settings(provider="sarvam", language="auto"))
+    assert ok is True
+    assert calls[1]["url"] == "https://api.sarvam.ai/text-to-speech"
+    assert calls[1]["json"]["model"] == "bulbul:v4-flash"
+    assert calls[1]["json"]["language_code"] == "hi-IN"
+    assert played and played[0][0] == b"RIFF....WAVEfmt "
+
+
 def test_clean_api_key_and_gemini_thinking_fallback(monkeypatch) -> None:
     import httpx
     import deskglide.providers as prov
