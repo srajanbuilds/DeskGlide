@@ -686,4 +686,124 @@ def test_r5_pure_win32_overlay_lifecycle_no_tcl_crash() -> None:
     time.sleep(0.08)
     ov.clear()
     ov.stop()
+    # Second lifecycle verifies Win32 window class was unregistered cleanly
+    ov.start()
+    ov.stop()
+
+
+def test_r6_guardrails_unc_control_chars_and_open_target_hardening() -> None:
+    from deskglide.win32_core import open_target
+
+    for bad in [
+        r"\\evil-server\share\payload.exe",
+        "//evil-server/share/file",
+        "search-ms:query=passwords",
+        "ms-appinstaller:?source=https://evil.test/app.appinstaller",
+        "smb://evil/share",
+        "\x00javascript:alert(1)",
+    ]:
+        d = evaluate_action({"action": "open_app", "target": bad}, confirm_risky=False)
+        assert d.allowed is False, f"Failed to block dangerous target: {bad}"
+        with pytest.raises(ValueError):
+            open_target(bad)
+
+    # Control characters inside risky labels must not bypass confirmation
+    d_rc = evaluate_action({"action": "right_click"}, target_element={"name": "De\x00lete"})
+    assert d_rc.requires_confirm is True
+
+
+def test_r6_agent_blocks_type_in_password_and_post_confirm_elevation(monkeypatch) -> None:
+    import time
+    from deskglide import agent as agent_mod
+
+    events: list[dict] = []
+    typed: list[str] = []
+
+    monkeypatch.setattr(
+        agent_mod,
+        "get_screen_context",
+        lambda **_k: {
+            "foreground": {"title": "Browser", "process_name": "msedge.exe", "elevated": False},
+            "foreground_blocked": False,
+            "windows": [],
+            "elements": [],
+            "screenshot": {"width": 1000, "height": 800, "screen_left": 0, "screen_top": 0, "scale": 1.0, "b64_jpeg": "AA=="},
+        },
+    )
+    monkeypatch.setattr(agent_mod, "load_memory", lambda: [])
+    monkeypatch.setattr(agent_mod, "save_run", lambda _r: Path("dummy"))
+    monkeypatch.setattr(agent_mod, "type_text", lambda text, **_k: typed.append(text))
+
+    # 1. Focused password field MUST block agent `type` action
+    monkeypatch.setattr(agent_mod, "get_focused_element_info", lambda: {"type": "Edit", "name": "Password", "is_password": True})
+    monkeypatch.setattr(
+        agent_mod,
+        "call_vision_model",
+        lambda *_a, **_k: {"action": "type", "text": "my-secret-pw", "reason": "enter password"},
+    )
+    ag = agent_mod.DesktopAgent(get_settings=lambda: config.Settings(mode="act", tts_enabled=False), on_event=events.append)
+    ag.start_task("sign in")
+    deadline = time.monotonic() + 2.0
+    while ag.running and time.monotonic() < deadline:
+        time.sleep(0.02)
+    assert typed == []
+    assert any(e.get("type") == "done" and e.get("status") == "blocked" for e in events)
+
+    # 2. If focus moves to an elevated window while user approves confirm modal, physical click MUST be aborted
+    events.clear()
+    clicked: list[tuple] = []
+    monkeypatch.setattr(agent_mod, "click_at", lambda *a, **_k: clicked.append(a))
+    monkeypatch.setattr(
+        agent_mod,
+        "call_vision_model",
+        lambda *_a, **_k: {"action": "click", "x": 100, "y": 100, "reason": "Delete item"},
+    )
+    monkeypatch.setattr(
+        agent_mod,
+        "get_foreground_window_info",
+        lambda: SimpleNamespace(title="Task Manager", process_name="Taskmgr.exe", elevated=True),
+    )
+    ag2 = agent_mod.DesktopAgent(get_settings=lambda: config.Settings(mode="act", confirm_risky=True, tts_enabled=False), on_event=events.append)
+    ag2.start_task("delete")
+    deadline = time.monotonic() + 2.0
+    while time.monotonic() < deadline and not any(e.get("type") == "confirm" for e in events):
+        time.sleep(0.02)
+    ag2.respond_confirm(True)
+    while ag2.running and time.monotonic() < deadline:
+        time.sleep(0.02)
+    assert clicked == []
+    assert any(e.get("type") == "done" and e.get("status") == "blocked" for e in events)
+
+
+def test_r6_mcp_focus_window_privacy_and_argument_validation(monkeypatch) -> None:
+    from deskglide import mcp_server as mcp
+    from deskglide.win32_core import WindowInfo
+
+    focused_hwnds: list[int] = []
+    monkeypatch.setattr(
+        mcp,
+        "list_visible_windows",
+        lambda **_k: [WindowInfo(hwnd=101, title="KeePass Vault", pid=99, process_name="KeePass.exe", rect=(0, 0, 500, 400), elevated=False)],
+    )
+    monkeypatch.setattr(mcp, "focus_window", lambda q: focused_hwnds.append(q) or None)
+    monkeypatch.setattr(mcp, "get_foreground_window_info", lambda: None)
+
+    s = config.Settings(blocked_apps=["keepass"])
+    res = mcp.dispatch_tool("focus_window", {"query": "KeePass"}, s)
+    assert res.get("isError") is True
+    assert focused_hwnds == []  # Never focused before privacy check!
+
+    # Non-dict arguments in tools/call returns clean error instead of crashing
+    bad = handle_jsonrpc({"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "click", "arguments": ["bad"]}}, s)
+    assert bad["result"]["isError"] is True
+
+
+def test_r6_hooks_immediate_start_stop_no_hang() -> None:
+    from deskglide.hooks import GlobalHooks
+
+    hooks = GlobalHooks()
+    hooks.start()
+    hooks.stop()
+    assert hooks._thread is None or not hooks._thread.is_alive()
+
 

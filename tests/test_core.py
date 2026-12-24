@@ -549,3 +549,96 @@ def test_clean_api_key_and_gemini_thinking_fallback(monkeypatch) -> None:
     assert seen_cfgs[-1]["maxOutputTokens"] == 1024
 
 
+def test_settings_clamping_and_app_shutdown_idempotent(monkeypatch) -> None:
+    from types import SimpleNamespace
+    from deskglide import app as app_mod
+
+    s = Settings(max_steps=-5, screenshot_max_width=50, screenshot_quality=200, mcp_http_port=99999)
+    s.ensure_defaults()
+    assert s.max_steps == 1
+    assert s.screenshot_max_width == 320
+    assert s.screenshot_quality == 95
+    assert s.mcp_http_port == 47821
+
+    # DeskGlideApp.emit escapes U+2028/U+2029 cleanly via ensure_ascii=True, and shutdown() is idempotent
+    js_calls: list[str] = []
+    stop_calls: list[str] = []
+    fake_app = SimpleNamespace(
+        _shutdown_lock=app_mod.threading.Lock(),
+        _shutting_down=False,
+        window=SimpleNamespace(evaluate_js=lambda code: js_calls.append(code)),
+        agent=SimpleNamespace(stop=lambda r: stop_calls.append(f"agent:{r}")),
+        live=SimpleNamespace(stop=lambda: stop_calls.append("live")),
+        wake=SimpleNamespace(stop=lambda: stop_calls.append("wake")),
+        hooks=SimpleNamespace(stop=lambda: stop_calls.append("hooks")),
+        overlay=SimpleNamespace(stop=lambda: stop_calls.append("overlay")),
+        tray=SimpleNamespace(stop=lambda: stop_calls.append("tray")),
+        mcp_http=SimpleNamespace(stop=lambda: stop_calls.append("mcp")),
+    )
+    app_mod.DeskGlideApp.emit(fake_app, {"type": "status", "message": "line\u2028sep"})
+    assert "\\u2028" in js_calls[0]
+
+    monkeypatch.setattr(app_mod, "close_http_client", lambda: stop_calls.append("http"))
+    app_mod.DeskGlideApp.shutdown(fake_app)
+    app_mod.DeskGlideApp.shutdown(fake_app)
+    assert stop_calls == ["agent:Shutting down", "live", "wake", "hooks", "overlay", "tray", "mcp", "http"]
+
+
+def test_providers_cancelable_retry_and_none_scale() -> None:
+    import threading
+    import httpx
+    import pytest
+    import deskglide.providers as prov
+
+    prompt = prov.build_user_prompt(
+        goal="test",
+        mode="act",
+        language="auto",
+        context={"screenshot": {"width": 100, "height": 100, "scale": None}},
+        history=[],
+        memory=[],
+        steering=[],
+    )
+    assert "scale 1.000" in prompt
+
+    stop = threading.Event()
+    stop.set()
+    client = httpx.Client(transport=httpx.MockTransport(lambda _r: httpx.Response(200)))
+    with pytest.raises(RuntimeError, match="Cancelled"):
+        prov._post_with_retry(client, "https://example.invalid", headers={}, json_payload={}, timeout=5.0, stop_event=stop)
+
+
+def test_capture_screen_redacts_toolwindows(monkeypatch) -> None:
+    import base64
+    import io
+    from PIL import Image
+    from deskglide import screen as scr
+    from deskglide.win32_core import WindowInfo
+
+    class _FakeRaw:
+        size = (200, 150)
+        bgra = bytes([255, 255, 255, 255] * (200 * 150))
+
+    class _FakeSct:
+        monitors = [{"left": 0, "top": 0, "width": 200, "height": 150}, {"left": 0, "top": 0, "width": 200, "height": 150}]
+
+        def grab(self, _mon):
+            return _FakeRaw()
+
+    seen_flags: list[bool] = []
+    monkeypatch.setattr(scr, "_get_mss", lambda: _FakeSct())
+    monkeypatch.setattr(
+        scr,
+        "list_visible_windows",
+        lambda **kw: seen_flags.append(bool(kw.get("include_toolwindows"))) or [
+            WindowInfo(hwnd=1, title="Bitwarden Quick", pid=1, process_name="Bitwarden.exe", rect=(20, 20, 120, 100), elevated=False)
+        ],
+    )
+    shot = scr.capture_screen(blocked_apps=["bitwarden"], max_width=200, quality=95)
+    assert seen_flags == [True]
+    assert shot["redacted_windows"] == 1
+    img = Image.open(io.BytesIO(base64.b64decode(shot["b64_jpeg"])))
+    assert img.getpixel((60, 60))[0] < 40
+
+
+

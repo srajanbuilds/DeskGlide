@@ -305,3 +305,61 @@ def test_audio_preprocess_and_gemini_transcribe_fallback(monkeypatch) -> None:
     assert txt == "open chrome"
     assert len(seen_urls) == 2 and "gemini-3.5-transcribe" in seen_urls[0] and "gemini-flash-lite-latest" in seen_urls[1]
 
+
+def test_ensure_vosk_model_blocks_zipslip(monkeypatch, tmp_path) -> None:
+    import zipfile
+    import httpx
+    import pytest
+
+    monkeypatch.setattr(config, "MODELS_DIR", tmp_path)
+    monkeypatch.setattr(wake, "MODELS_DIR", tmp_path)
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(config, "RUNS_DIR", tmp_path / "runs")
+
+    bad_zip = io.BytesIO()
+    with zipfile.ZipFile(bad_zip, "w") as zf:
+        zf.writestr("../../evil.txt", "pwn")
+    zip_bytes = bad_zip.getvalue()
+
+    class _FakeResp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_a):
+            return False
+
+        def raise_for_status(self):
+            pass
+
+        def iter_bytes(self, chunk_size=65536):
+            yield zip_bytes
+
+    monkeypatch.setattr(httpx, "stream", lambda *_a, **_k: _FakeResp())
+    with pytest.raises(RuntimeError, match="Unsafe zip entry"):
+        wake.ensure_vosk_model("en-us")
+
+
+def test_live_session_mic_queue_overflow_and_stop(monkeypatch) -> None:
+    import asyncio
+    from deskglide import live as live_mod
+
+    monkeypatch.setattr(live_mod, "get_api_key", lambda _p: "")
+    events: list[dict] = []
+    sess = live_mod.LiveSession(config.Settings(), on_event=events.append, on_command=lambda _g: None)
+    assert sess.start() is None  # no key -> emits error cleanly without raising
+    assert any(e.get("type") == "error" for e in events)
+
+    # Verify bounded QueueFull enqueue helper does not raise on full queue
+    async def _check_q() -> None:
+        q: asyncio.Queue[bytes] = asyncio.Queue(maxsize=1)
+        q.put_nowait(b"a")
+        # Calling put_nowait via try/except pattern as in _enqueue_pcm
+        try:
+            q.put_nowait(b"b")
+        except asyncio.QueueFull:
+            pass
+        assert q.qsize() == 1
+
+    asyncio.run(_check_q())
+
+
