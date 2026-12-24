@@ -197,6 +197,11 @@ def ensure_vosk_model(
         if tmp_extract.exists():
             shutil.rmtree(tmp_extract, ignore_errors=True)
         with zipfile.ZipFile(tmp_zip, "r") as zf:
+            extract_root = tmp_extract.resolve()
+            for info in zf.infolist():
+                dest = (extract_root / info.filename).resolve()
+                if dest != extract_root and extract_root not in dest.parents:
+                    raise RuntimeError(f"Unsafe zip entry path: {info.filename}")
             zf.extractall(tmp_extract)
         extracted_sub = tmp_extract / meta["name"]
         src = extracted_sub if extracted_sub.is_dir() else tmp_extract
@@ -332,10 +337,11 @@ class WakeListener:
         with self._lock:
             self._stop_event.set()
             self.active = False
-            self._close_stream()
             t = self._thread
         if t and t.is_alive() and threading.current_thread() is not t:
             t.join(timeout=2.0)
+        with self._lock:
+            self._close_stream()
         self.on_event({"type": "wake_state", "active": False, "state": "off"})
 
     def pause(self, reason: str = "mic") -> None:
@@ -465,6 +471,8 @@ class WakeListener:
                 try:
                     frame = self._q.get(timeout=0.15)
                 except queue.Empty:
+                    if self._stream is not None and getattr(self._stream, "active", True) is False:
+                        self._close_stream()
                     continue
 
                 now = time.monotonic()

@@ -39,6 +39,8 @@ class VoiceRecorder:
     def __init__(self, sample_rate: int = SAMPLE_RATE) -> None:
         self.sample_rate = sample_rate
         self._frames: list[np.ndarray] = []
+        self._frame_samples = 0
+        self._max_samples = self.sample_rate * 90  # Cap at 90s to bound memory
         self._stream: Any = None
         self._lock = threading.Lock()
         self.recording = False
@@ -51,9 +53,12 @@ class VoiceRecorder:
                 import sounddevice as sd
 
                 self._frames = []
+                self._frame_samples = 0
 
-                def _cb(indata: np.ndarray, _frames: int, _time: Any, _status: Any) -> None:
-                    self._frames.append(indata.copy())
+                def _cb(indata: np.ndarray, frames: int, _time: Any, _status: Any) -> None:
+                    if self._frame_samples < self._max_samples:
+                        self._frames.append(indata.copy())
+                        self._frame_samples += frames
 
                 self._stream = sd.InputStream(
                     samplerate=self.sample_rate,
@@ -203,6 +208,7 @@ def transcribe_wav(wav_bytes: bytes, settings: Settings) -> str:
             url,
             files={"file": ("voice.wav", wav_bytes, "audio/wav")},
             data={"model": "whisper-1", "response_format": "json"},
+            timeout=25.0,
         )
         if resp.status_code >= 400:
             raise RuntimeError(f"Local Whisper error ({resp.status_code}): {resp.text[:200]}")
@@ -236,10 +242,11 @@ def transcribe_wav(wav_bytes: bytes, settings: Settings) -> str:
             headers={"api-subscription-key": api_key},
             files={"file": ("voice.wav", wav_bytes, "audio/wav")},
             data={"model": "saaras:v4", "mode": stt_mode, "language_code": lang_code},
+            timeout=25.0,
         )
         if resp.status_code >= 400:
             raise RuntimeError(f"Sarvam STT error ({resp.status_code}): {resp.text[:200]}")
-        return str(_safe_json(resp, "Sarvam STT").get("transcript", "")).strip()
+        return _clean_transcript(str(_safe_json(resp, "Sarvam STT").get("transcript", "")))
 
     if preset.get("kind") == "gemini":
         base_url = preset["base_url"].rstrip("/")
@@ -271,11 +278,11 @@ def transcribe_wav(wav_bytes: bytes, settings: Settings) -> str:
                 ],
                 "generationConfig": gen_cfg,
             }
-            resp = get_http_client(timeout=25.0).post(url, headers={"x-goog-api-key": api_key}, json=payload)
+            resp = get_http_client(timeout=25.0).post(url, headers={"x-goog-api-key": api_key}, json=payload, timeout=25.0)
             if resp.status_code == 400 and "thinkingConfig" in gen_cfg:
                 gen_cfg.pop("thinkingConfig", None)
                 gen_cfg["maxOutputTokens"] = 512
-                resp = get_http_client(timeout=25.0).post(url, headers={"x-goog-api-key": api_key}, json=payload)
+                resp = get_http_client(timeout=25.0).post(url, headers={"x-goog-api-key": api_key}, json=payload, timeout=25.0)
             if resp.status_code >= 400:
                 last_err = f"Gemini STT error ({resp.status_code}): {resp.text[:200]}"
                 if resp.status_code in {404, 429, 503} and idx + 1 < len(candidates):
@@ -301,10 +308,11 @@ def transcribe_wav(wav_bytes: bytes, settings: Settings) -> str:
         headers={"Authorization": f"Bearer {api_key}"},
         files={"file": ("voice.wav", wav_bytes, "audio/wav")},
         data={"model": stt_model},
+        timeout=25.0,
     )
     if resp.status_code >= 400:
         raise RuntimeError(f"STT error ({resp.status_code}): {resp.text[:200]}")
-    return str(_safe_json(resp, "STT").get("text", "")).strip()
+    return _clean_transcript(str(_safe_json(resp, "STT").get("text", "")))
 
 
 _tts_lock = threading.Lock()
