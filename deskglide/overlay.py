@@ -88,6 +88,8 @@ user32.DispatchMessageW.restype = LRESULT
 user32.PostQuitMessage.argtypes = [ctypes.c_int]
 user32.RegisterClassExW.argtypes = [ctypes.POINTER(WNDCLASSEXW)]
 user32.RegisterClassExW.restype = wt.ATOM
+user32.UnregisterClassW.argtypes = [wt.LPCWSTR, wt.HINSTANCE]
+user32.UnregisterClassW.restype = wt.BOOL
 user32.CreateWindowExW.argtypes = [
     wt.DWORD, wt.LPCWSTR, wt.LPCWSTR, wt.DWORD,
     ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
@@ -159,6 +161,8 @@ class ScreenOverlay:
 
     def stop(self) -> None:
         self._stop.set()
+        if self._started:
+            self._ready.wait(timeout=0.5)
         self._q.put({"cmd": "quit"})
         if self._hwnd:
             try:
@@ -362,14 +366,19 @@ class ScreenOverlay:
             user32.SetTimer(hwnd, 1, 50, None)
         self._ready.set()
 
-        msg = wt.MSG()
-        while not self._stop.is_set():
-            res = user32.GetMessageW(ctypes.byref(msg), None, 0, 0)
-            if res <= 0:
-                break
-            user32.TranslateMessage(ctypes.byref(msg))
-            user32.DispatchMessageW(ctypes.byref(msg))
-
-        self._hwnd = 0
-        gdi32.DeleteObject(font)
-        gdi32.DeleteObject(bg_brush)
+        try:
+            msg = wt.MSG()
+            while not self._stop.is_set():
+                res = user32.GetMessageW(ctypes.byref(msg), None, 0, 0)
+                if res <= 0:
+                    break
+                user32.TranslateMessage(ctypes.byref(msg))
+                user32.DispatchMessageW(ctypes.byref(msg))
+        finally:
+            self._hwnd = 0
+            try:
+                user32.UnregisterClassW(class_name, hinst)
+            except Exception:
+                pass
+            gdi32.DeleteObject(font)
+            gdi32.DeleteObject(bg_brush)

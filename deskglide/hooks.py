@@ -94,6 +94,7 @@ class GlobalHooks:
 
         self._thread: threading.Thread | None = None
         self._thread_id: int = 0
+        self._ready = threading.Event()
         self._stop_event = threading.Event()
         self._kb_hook = None
         self._ms_hook = None
@@ -109,15 +110,20 @@ class GlobalHooks:
         if self._thread and self._thread.is_alive():
             return
         self._stop_event.clear()
+        self._ready.clear()
         self._thread = threading.Thread(target=self._run, name="DeskGlideHooks", daemon=True)
         self._thread.start()
+        self._ready.wait(timeout=1.0)
 
     def stop(self) -> None:
         self._stop_event.set()
+        if self._thread and self._thread.is_alive():
+            self._ready.wait(timeout=0.5)
         if self._thread_id:
             user32.PostThreadMessageW(self._thread_id, WM_QUIT, 0, 0)
         if self._thread and self._thread.is_alive():
             self._thread.join(timeout=2.0)
+        self._thread_id = 0
 
     def _fire_async(self, cb: Callable[[], None] | None) -> None:
         if cb:
@@ -127,60 +133,75 @@ class GlobalHooks:
         self._thread_id = kernel32.GetCurrentThreadId()
 
         def _kb_handler(n_code: int, w_param: int, l_param: int) -> int:
-            if n_code >= 0:
-                kb = ctypes.cast(l_param, ctypes.POINTER(KBDLLHOOKSTRUCT)).contents
-                if kb.dwExtraInfo != SYNTHETIC_TAG:
-                    vk = int(kb.vkCode)
-                    is_down = w_param in (WM_KEYDOWN, WM_SYSKEYDOWN)
-                    is_up = w_param in (WM_KEYUP, WM_SYSKEYUP)
+            try:
+                if n_code >= 0:
+                    kb = ctypes.cast(l_param, ctypes.POINTER(KBDLLHOOKSTRUCT)).contents
+                    if kb.dwExtraInfo != SYNTHETIC_TAG:
+                        vk = int(kb.vkCode)
+                        is_down = w_param in (WM_KEYDOWN, WM_SYSKEYDOWN)
+                        is_up = w_param in (WM_KEYUP, WM_SYSKEYUP)
 
-                    if is_down and vk == VK_ESCAPE:
-                        now = time.monotonic()
-                        if now - self._last_esc_time < 0.65:
-                            self._last_esc_time = 0.0
-                            self._fire_async(self.on_emergency_stop)
-                        else:
-                            self._last_esc_time = now
+                        if is_down and vk == VK_ESCAPE:
+                            now = time.monotonic()
+                            if now - self._last_esc_time < 0.65:
+                                self._last_esc_time = 0.0
+                                self._fire_async(self.on_emergency_stop)
+                            else:
+                                self._last_esc_time = now
 
-                    if vk == VK_SPACE:
-                        if is_down:
-                            if self._ptt_active:
-                                return 1  # Swallow OS key-repeat while talking
+                        # Release PTT cleanly if Ctrl is released before Space
+                        if is_up and self._ptt_active and vk in (VK_CONTROL, VK_LCONTROL, VK_RCONTROL):
+                            self._ptt_active = False
+                            self._fire_async(self.on_ptt_up)
+
+                        if vk == VK_SPACE:
                             ctrl_down = bool(
                                 user32.GetAsyncKeyState(VK_CONTROL) & 0x8000
                                 or user32.GetAsyncKeyState(VK_LCONTROL) & 0x8000
                                 or user32.GetAsyncKeyState(VK_RCONTROL) & 0x8000
                             )
-                            if ctrl_down:
-                                self._ptt_active = True
-                                self._fire_async(self.on_ptt_down)
-                                return 1  # Swallow space while talking
-                        elif is_up and self._ptt_active:
-                            self._ptt_active = False
-                            self._fire_async(self.on_ptt_up)
-                            return 1
+                            if is_down:
+                                if self._ptt_active:
+                                    if not ctrl_down:
+                                        self._ptt_active = False
+                                        self._fire_async(self.on_ptt_up)
+                                    else:
+                                        return 1  # Swallow OS key-repeat while talking
+                                elif ctrl_down:
+                                    self._ptt_active = True
+                                    self._fire_async(self.on_ptt_down)
+                                    return 1  # Swallow space while talking
+                            elif is_up and self._ptt_active:
+                                self._ptt_active = False
+                                self._fire_async(self.on_ptt_up)
+                                return 1
+            except Exception:
+                pass
             return user32.CallNextHookEx(self._kb_hook, n_code, w_param, l_param)
 
         def _ms_handler(n_code: int, w_param: int, l_param: int) -> int:
-            if n_code >= 0 and self.on_user_mouse:
-                ms = ctypes.cast(l_param, ctypes.POINTER(MSLLHOOKSTRUCT)).contents
-                if ms.dwExtraInfo != SYNTHETIC_TAG:
-                    if w_param in (WM_LBUTTONDOWN, WM_RBUTTONDOWN):
-                        now = time.monotonic()
-                        if now - self._last_mouse_notify > 0.35:
-                            self._last_mouse_notify = now
-                            self._fire_async(self.on_user_mouse)
-                    elif w_param == WM_MOUSEMOVE:
-                        pt = (int(ms.pt.x), int(ms.pt.y))
-                        if self._last_mouse_pt is not None:
-                            dx = abs(pt[0] - self._last_mouse_pt[0])
-                            dy = abs(pt[1] - self._last_mouse_pt[1])
-                            if dx + dy > 22:
-                                now = time.monotonic()
-                                if now - self._last_mouse_notify > 0.5:
-                                    self._last_mouse_notify = now
-                                    self._fire_async(self.on_user_mouse)
-                        self._last_mouse_pt = pt
+            try:
+                if n_code >= 0 and self.on_user_mouse:
+                    ms = ctypes.cast(l_param, ctypes.POINTER(MSLLHOOKSTRUCT)).contents
+                    if ms.dwExtraInfo != SYNTHETIC_TAG:
+                        if w_param in (WM_LBUTTONDOWN, WM_RBUTTONDOWN):
+                            now = time.monotonic()
+                            if now - self._last_mouse_notify > 0.35:
+                                self._last_mouse_notify = now
+                                self._fire_async(self.on_user_mouse)
+                        elif w_param == WM_MOUSEMOVE:
+                            pt = (int(ms.pt.x), int(ms.pt.y))
+                            if self._last_mouse_pt is not None:
+                                dx = abs(pt[0] - self._last_mouse_pt[0])
+                                dy = abs(pt[1] - self._last_mouse_pt[1])
+                                if dx + dy > 22:
+                                    now = time.monotonic()
+                                    if now - self._last_mouse_notify > 0.5:
+                                        self._last_mouse_notify = now
+                                        self._fire_async(self.on_user_mouse)
+                            self._last_mouse_pt = pt
+            except Exception:
+                pass
             return user32.CallNextHookEx(self._ms_hook, n_code, w_param, l_param)
 
         self._kb_proc = HOOKPROC(_kb_handler)
@@ -188,6 +209,7 @@ class GlobalHooks:
         hmod = kernel32.GetModuleHandleW(None)
         self._kb_hook = user32.SetWindowsHookExW(WH_KEYBOARD_LL, self._kb_proc, hmod, 0)
         self._ms_hook = user32.SetWindowsHookExW(WH_MOUSE_LL, self._ms_proc, hmod, 0)
+        self._ready.set()
 
         msg = wt.MSG()
         while not self._stop_event.is_set():
