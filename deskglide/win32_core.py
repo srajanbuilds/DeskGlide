@@ -564,7 +564,7 @@ def get_foreground_window_info() -> WindowInfo | None:
     return get_window_info(int(user32.GetForegroundWindow() or 0))
 
 
-def list_visible_windows(*, include_minimized: bool = False) -> list[WindowInfo]:
+def list_visible_windows(*, include_minimized: bool = False, include_toolwindows: bool = False) -> list[WindowInfo]:
     results: list[WindowInfo] = []
     EnumWindowsProc = ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
 
@@ -574,9 +574,10 @@ def list_visible_windows(*, include_minimized: bool = False) -> list[WindowInfo]
         iconic = bool(user32.IsIconic(hwnd))
         if iconic and not include_minimized:
             return True
-        exstyle = user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
-        if exstyle & WS_EX_TOOLWINDOW:
-            return True
+        if not include_toolwindows:
+            exstyle = user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
+            if exstyle & WS_EX_TOOLWINDOW:
+                return True
         info = get_window_info(hwnd)
         if not info or not info.title:
             return True
@@ -626,12 +627,20 @@ def focus_window(query: str | int) -> WindowInfo | None:
 
 def open_target(target: str) -> str:
     """Launch an app, URL, or Windows Settings ms-settings: URI safely."""
-    t = target.strip()
-    if t.startswith(("http://", "https://", "ms-settings:")):
+    import threading
+
+    t = (target or "").strip()
+    if not t:
+        raise ValueError("Empty launch target.")
+    tl = t.lower()
+    if tl.startswith(("\\\\", "//", "javascript:", "vbscript:", "file:", "data:", "ms-msdt:", "search-ms:", "ms-appinstaller:", "smb:")):
+        raise ValueError(f"Blocked unsafe launch target: {t}")
+    if tl.startswith(("http://", "https://", "ms-settings:")):
         os.startfile(t)
         return f"Opened {t}"
     try:
-        subprocess.Popen([t], shell=False)
+        proc = subprocess.Popen([t], shell=False, close_fds=True, creationflags=0x00000008)
+        threading.Thread(target=proc.wait, name="DeskGlideReap", daemon=True).start()
         return f"Launched {t}"
     except Exception:
         os.startfile(t)

@@ -89,7 +89,10 @@ def capture_screen(
     orig_w, orig_h = img.size
     draw = ImageDraw.Draw(img)
 
-    windows = list_visible_windows()
+    try:
+        windows = list_visible_windows(include_toolwindows=True)
+    except TypeError:
+        windows = list_visible_windows()
     redacted_count = 0
 
     if shared_lower:

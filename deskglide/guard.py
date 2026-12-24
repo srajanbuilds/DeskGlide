@@ -6,8 +6,8 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-# Zero-width / invisible formatting chars that can evade naive regex checks
-_INVISIBLE_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060\ufeff]")
+# Zero-width / invisible formatting chars and ASCII control chars that can evade naive regex checks
+_INVISIBLE_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2060\ufeff]")
 
 # Words indicating potentially irreversible or sensitive actions
 RISKY_PATTERNS = re.compile(
@@ -26,7 +26,16 @@ CAPTCHA_PATTERNS = re.compile(
     re.IGNORECASE,
 )
 
-DANGEROUS_TARGET_SCHEMES = ("javascript:", "vbscript:", "file:", "data:", "ms-msdt:")
+DANGEROUS_TARGET_SCHEMES = (
+    "javascript:",
+    "vbscript:",
+    "file:",
+    "data:",
+    "ms-msdt:",
+    "search-ms:",
+    "ms-appinstaller:",
+    "smb:",
+)
 DANGEROUS_SHELL_RE = re.compile(
     r"\b(cmd(?:\.exe)?\s*/[ck]|powershell(?:\.exe)?\s+-(?:enc|encodedcommand|command|c)\b|"
     r"format\s+[a-z]:|diskpart|reg\s+delete|bcdedit|netsh\s+advfirewall\s+set\s+allprofiles\s+state\s+off|"
@@ -145,10 +154,10 @@ def evaluate_action(
                 blocked_reason=f"Blocked: Refusing to type into sensitive field '{element_name}'.",
             )
 
-    # 4. Hard-block dangerous URI schemes on open_app
+    # 4. Hard-block dangerous URI schemes and UNC paths on open_app
     if kind == "open_app":
         tl = target.strip().lower()
-        if any(tl.startswith(sch) for sch in DANGEROUS_TARGET_SCHEMES):
+        if tl.startswith(("\\\\", "//")) or any(tl.startswith(sch) for sch in DANGEROUS_TARGET_SCHEMES):
             return GuardDecision(
                 allowed=False,
                 blocked_reason=f"Blocked unsafe target scheme: {target}",
@@ -161,7 +170,7 @@ def evaluate_action(
             )
 
     # 5. Ask before risky actions
-    if confirm_risky and kind in {"click", "double_click", "press_key", "hotkey", "open_app"}:
+    if confirm_risky and kind in {"click", "double_click", "right_click", "press_key", "hotkey", "open_app"}:
         combined = f"{element_name} {reason} {target} {action.get('keys', '')}"
         m = RISKY_PATTERNS.search(combined)
         if m:
