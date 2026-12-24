@@ -190,7 +190,22 @@ def dispatch_tool(
         return {"content": [{"type": "text", "text": json.dumps(elems)}]}
 
     if name == "focus_window":
-        win = focus_window(str(args["query"]))
+        query = str(args["query"]).strip()
+        ql = query.lower()
+        match = next(
+            (w for w in list_visible_windows(include_minimized=True) if ql and (ql in w.title.lower() or ql in w.process_name.lower())),
+            None,
+        )
+        if not match:
+            return {"content": [{"type": "text", "text": "Window not found."}]}
+        hay = f"{match.title} {match.process_name}".lower()
+        blocked_lower = [b.strip().lower() for b in (settings.blocked_apps or []) if b.strip()]
+        if any(b in hay for b in blocked_lower):
+            return {"isError": True, "content": [{"type": "text", "text": "Blocked: window is on the privacy blocklist."}]}
+        shared_lower = (settings.shared_app or "").strip().lower()
+        if shared_lower and shared_lower not in hay:
+            return {"isError": True, "content": [{"type": "text", "text": f"Blocked: privacy mode is limited to '{settings.shared_app}'."}]}
+        win = focus_window(match.hwnd)
         return {"content": [{"type": "text", "text": f"Focused {win.title}" if win else "Window not found."}]}
 
     if name == "click":
@@ -198,8 +213,10 @@ def dispatch_tool(
         if not guard.allowed:
             return {"isError": True, "content": [{"type": "text", "text": guard.blocked_reason}]}
         x, y = int(args["x"]), int(args["y"])
-        btn = str(args.get("button", "left"))
-        clicks = int(args.get("clicks", 1))
+        btn = str(args.get("button", "left")).lower()
+        if btn not in {"left", "right", "middle"}:
+            btn = "left"
+        clicks = max(1, min(3, int(args.get("clicks", 1))))
         if overlay:
             overlay.show_pointer_pulse(x, y, "MCP click", duration=0.7)
         click_at(x, y, button=btn, clicks=clicks, glide=settings.glide_cursor)
@@ -291,8 +308,14 @@ def handle_jsonrpc(
     if method == "tools/list":
         return {"jsonrpc": "2.0", "id": req_id, "result": {"tools": TOOLS}}
     if method == "tools/call":
+        if not isinstance(params, dict):
+            return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32602, "message": "Invalid params"}}
         tname = str(params.get("name", ""))
-        targs = params.get("arguments") or {}
+        targs = params.get("arguments")
+        if targs is None:
+            targs = {}
+        if not isinstance(targs, dict):
+            return {"jsonrpc": "2.0", "id": req_id, "result": {"isError": True, "content": [{"type": "text", "text": "Tool arguments must be an object."}]}}
         try:
             res = dispatch_tool(tname, targs, settings, overlay=overlay)
             return {"jsonrpc": "2.0", "id": req_id, "result": res}
@@ -390,6 +413,7 @@ class McpHttpServer:
                 self._send_json(200, resp)
 
         self._server = ThreadingHTTPServer(("127.0.0.1", self.port), _Handler)
+        self._server.daemon_threads = True
         self._thread = threading.Thread(target=self._server.serve_forever, name="DeskGlideMCP", daemon=True)
         self._thread.start()
 
@@ -401,3 +425,5 @@ class McpHttpServer:
             except Exception:
                 pass
             self._server = None
+        if self._thread and self._thread.is_alive():
+            self._thread.join(timeout=2.0)
