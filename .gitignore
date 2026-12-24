@@ -1,9 +1,45 @@
+# Byte-compiled / caches
 __pycache__/
 *.py[cod]
+*$py.class
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Environments & packaging
 .venv/
 venv/
+env/
+ENV/
 dist/
 build/
+eggs/
 *.egg-info/
+.eggs/
+
+# Secrets & local config
+.env
+.env.*
+!.env.example
+
+# Logs & temp files
+*.log
+logs/
+*.tmp
+*.bak
 repo_dump*.txt
+
+# Windows OS artifacts
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+desktop.ini
+
+# IDEs & editors
+.vscode/
+.idea/
+*.swp
+*.swo
+*~

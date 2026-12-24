@@ -1,2 +1,0 @@
-[console_scripts]
-deskglide = deskglide.__main__:main
