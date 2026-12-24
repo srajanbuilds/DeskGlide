@@ -24,8 +24,17 @@ dependencies = [
     "vosk>=0.3.45",
 ]
 
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
 [project.scripts]
 deskglide = "deskglide.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["deskglide*"]
+
+[tool.setuptools.package-data]
+deskglide = ["ui/*"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
