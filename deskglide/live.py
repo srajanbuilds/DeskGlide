@@ -35,29 +35,43 @@ class LiveSession:
         self.on_command = on_command
         self.active = False
         self.muted = False
+        self._lock = threading.Lock()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._ws: Any = None
 
     def start(self) -> None:
-        if self.active:
-            return
-        api_key = get_api_key("gemini")
-        if not api_key:
-            self.on_event(
-                {
-                    "type": "error",
-                    "message": "Live mode requires a Google Gemini API key (free at aistudio.google.com/apikey).",
-                }
-            )
-            return
-        self._stop.clear()
-        self.active = True
-        self._thread = threading.Thread(target=self._run_thread, args=(api_key,), daemon=True)
-        self._thread.start()
+        with self._lock:
+            if self.active:
+                return
+            api_key = get_api_key("gemini")
+            if not api_key:
+                self.on_event(
+                    {
+                        "type": "error",
+                        "message": "Live mode requires a Google Gemini API key (free at aistudio.google.com/apikey).",
+                    }
+                )
+                return
+            self._stop.clear()
+            self.active = True
+            self._thread = threading.Thread(target=self._run_thread, args=(api_key,), name="DeskGlideLive", daemon=True)
+            self._thread.start()
 
     def stop(self) -> None:
         self._stop.set()
         self.active = False
+        loop = self._loop
+        ws = self._ws
+        if loop is not None and ws is not None:
+            try:
+                asyncio.run_coroutine_threadsafe(ws.close(), loop)
+            except Exception:
+                pass
+        t = self._thread
+        if t and t.is_alive() and threading.current_thread() is not t:
+            t.join(timeout=2.0)
         self.on_event({"type": "live_state", "active": False})
 
     def set_muted(self, muted: bool) -> None:
@@ -71,6 +85,8 @@ class LiveSession:
             if not self._stop.is_set():
                 self.on_event({"type": "error", "message": f"Live session ended: {exc}"})
         finally:
+            self._ws = None
+            self._loop = None
             self.active = False
             self.on_event({"type": "live_state", "active": False})
 
@@ -80,8 +96,10 @@ class LiveSession:
 
         url = f"{LIVE_WS_BASE}?key={api_key}"
         model = self.settings.live_model or "gemini-3.1-flash-live-preview"
+        self._loop = asyncio.get_running_loop()
 
-        async with websockets.connect(url, max_size=8 * 1024 * 1024) as ws:
+        async with websockets.connect(url, max_size=8 * 1024 * 1024, open_timeout=15.0) as ws:
+            self._ws = ws
             setup = {
                 "setup": {
                     "model": f"models/{model}",
@@ -127,13 +145,19 @@ class LiveSession:
             loop = asyncio.get_running_loop()
             audio_q: asyncio.Queue[bytes] = asyncio.Queue(maxsize=40)
 
+            def _enqueue_pcm(pcm: bytes) -> None:
+                try:
+                    audio_q.put_nowait(pcm)
+                except asyncio.QueueFull:
+                    pass
+
             def _mic_cb(indata: Any, _frames: int, _t: Any, _status: Any) -> None:
                 if self.muted or self._stop.is_set():
                     return
                 pcm = bytes(indata)
                 try:
-                    loop.call_soon_threadsafe(audio_q.put_nowait, pcm)
-                except asyncio.QueueFull:
+                    loop.call_soon_threadsafe(_enqueue_pcm, pcm)
+                except RuntimeError:
                     pass
 
             stream = sd.RawInputStream(samplerate=16000, channels=1, dtype="int16", blocksize=1600, callback=_mic_cb)
@@ -187,6 +211,8 @@ class LiveSession:
                         raw = await asyncio.wait_for(ws.recv(), timeout=0.5)
                     except asyncio.TimeoutError:
                         continue
+                    except websockets.ConnectionClosed:
+                        break
                     data = json.loads(raw)
                     sc = data.get("serverContent") or {}
                     for part in (sc.get("modelTurn") or {}).get("parts", []):
@@ -197,7 +223,7 @@ class LiveSession:
                         spoken = "".join(turn_buf).strip()
                         turn_buf.clear()
                         if spoken and self.settings.tts_enabled:
-                            speak_async(spoken)
+                            speak_async(spoken, settings=self.settings)
                     tc = data.get("toolCall") or {}
                     responses = []
                     for fn in tc.get("functionCalls", []):
