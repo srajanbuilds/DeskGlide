@@ -217,6 +217,23 @@ class Settings:
             self.wake_silence_seconds = max(0.5, min(3.0, float(self.wake_silence_seconds)))
         except (TypeError, ValueError):
             self.wake_silence_seconds = 1.4
+        try:
+            self.max_steps = max(1, min(200, int(self.max_steps)))
+        except (TypeError, ValueError):
+            self.max_steps = 25
+        try:
+            self.screenshot_max_width = max(320, min(3840, int(self.screenshot_max_width)))
+        except (TypeError, ValueError):
+            self.screenshot_max_width = 1024
+        try:
+            self.screenshot_quality = max(35, min(95, int(self.screenshot_quality)))
+        except (TypeError, ValueError):
+            self.screenshot_quality = 65
+        try:
+            port = int(self.mcp_http_port)
+            self.mcp_http_port = port if 1 <= port <= 65535 else 47821
+        except (TypeError, ValueError):
+            self.mcp_http_port = 47821
 
 
 _lock = threading.RLock()
@@ -364,7 +381,7 @@ def save_run(run_record: dict[str, Any]) -> Path:
     run_record.setdefault("timestamp", time.time())
     path = RUNS_DIR / f"{rid}.json"
     with _lock:
-        path.write_text(json.dumps(run_record, indent=2, ensure_ascii=False), encoding="utf-8")
+        _atomic_write_text(path, json.dumps(run_record, indent=2, ensure_ascii=False))
     return path
 
 

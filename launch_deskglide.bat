@@ -1,3 +1,7 @@
 @echo off
 cd /d "%~dp0"
-python -m deskglide %*
+if exist ".venv\Scripts\python.exe" (
+    ".venv\Scripts\python.exe" -m deskglide %*
+) else (
+    python -m deskglide %*
+)

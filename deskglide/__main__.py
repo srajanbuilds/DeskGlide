@@ -70,9 +70,15 @@ def main(argv: list[str] | None = None) -> int:
 
         agent = DesktopAgent(get_settings=lambda: s, on_event=_ev, overlay=None)
         goal = args.run or "Show how DeskGlide works"
-        agent.start_task(goal, demo=args.demo and not args.run)
-        while not done_flag:
-            time.sleep(0.1)
+        if not agent.start_task(goal, demo=args.demo and not args.run):
+            print("[ERROR] Empty task goal.")
+            return 1
+        try:
+            while not done_flag and agent.running:
+                time.sleep(0.1)
+        except KeyboardInterrupt:
+            agent.stop("Interrupted")
+            return 130
         return 0
 
     # Default: launch desktop GUI (WebView2 HUD + tray + overlay + global hooks)

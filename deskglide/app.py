@@ -30,7 +30,7 @@ from deskglide.hooks import GlobalHooks
 from deskglide.live import LiveSession
 from deskglide.mcp_server import McpHttpServer
 from deskglide.overlay import ScreenOverlay
-from deskglide.providers import test_provider_connection
+from deskglide.providers import close_http_client, test_provider_connection
 from deskglide.tray import TrayIcon
 from deskglide.voice import VoiceRecorder, strip_wake_phrase, transcribe_wav
 from deskglide.wake import WakeListener, validate_wake_phrase
@@ -235,6 +235,8 @@ class DeskGlideApp:
         )
         self.mcp_http: McpHttpServer | None = None
         self.window = None
+        self._shutdown_lock = threading.Lock()
+        self._shutting_down = False
         self.hooks = GlobalHooks(
             on_ptt_down=self._on_ptt_down,
             on_ptt_up=self._on_ptt_up,
@@ -251,10 +253,10 @@ class DeskGlideApp:
 
     def emit(self, event: dict[str, Any]) -> None:
         win = self.window
-        if win is None:
+        if win is None or self._shutting_down:
             return
         try:
-            payload = json.dumps(event, ensure_ascii=False)
+            payload = json.dumps(event, ensure_ascii=True)
             win.evaluate_js(f"window.__deskglideEvent && window.__deskglideEvent({payload});")
         except Exception:
             pass
@@ -357,6 +359,10 @@ class DeskGlideApp:
                 pass
 
     def shutdown(self) -> None:
+        with self._shutdown_lock:
+            if self._shutting_down:
+                return
+            self._shutting_down = True
         self.agent.stop("Shutting down")
         self.live.stop()
         self.wake.stop()
@@ -365,6 +371,8 @@ class DeskGlideApp:
         self.tray.stop()
         if self.mcp_http:
             self.mcp_http.stop()
+            self.mcp_http = None
+        close_http_client()
 
     def run(self) -> None:
         import webview

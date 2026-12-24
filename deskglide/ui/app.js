@@ -332,6 +332,10 @@
     $("wakeLangSelect").value = state.settings.wake_model_lang || "en-us";
     state.wakeActive = !!data.wake_active;
     state.wakeState = data.wake_active ? "armed" : "off";
+    state.liveActive = !!data.live_active;
+    $("liveBtn").classList.toggle("active", state.liveActive);
+    $("liveBtn").textContent = state.liveActive ? "End Live Mode" : "Start Live Mode";
+    $("muteBtn").disabled = !state.liveActive;
     $("confirmRiskyChk").checked = state.settings.confirm_risky !== false;
     $("pauseMouseChk").checked = state.settings.pause_on_mouse !== false;
     $("overlayChk").checked = state.settings.show_overlay !== false;
@@ -459,12 +463,16 @@
   };
   $("savePrivacyBtn").onclick = async () => {
     const blocked = $("blockedAppsInput").value.split(",").map((s) => s.trim()).filter(Boolean);
-    await window.pywebview.api.save_settings({
+    const res = await window.pywebview.api.save_settings({
       shared_app: $("sharedAppInput").value.trim(),
       blocked_apps: blocked,
       mcp_http_enabled: $("mcpEnabledChk").checked,
       mcp_http_port: parseInt($("mcpPortInput").value, 10) || 47821,
     });
+    if (res && res.settings) {
+      state.settings = res.settings;
+      $("mcpPortInput").value = state.settings.mcp_http_port;
+    }
     $("privacyMsg").textContent = "Saved!";
     setTimeout(() => ($("privacyMsg").textContent = ""), 2000);
   };
