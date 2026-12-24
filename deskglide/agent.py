@@ -22,7 +22,7 @@ from deskglide.chess_skill import (
 from deskglide.guard import evaluate_action
 from deskglide.overlay import ScreenOverlay
 from deskglide.providers import build_user_prompt, call_vision_model
-from deskglide.screen import capture_screen, get_screen_context, img_xy_to_screen, read_ui_elements
+from deskglide.screen import capture_screen, get_focused_element_info, get_screen_context, img_xy_to_screen, read_ui_elements
 from deskglide.skills import resolve_app_target, try_parse_math, verify_target_element
 from deskglide.voice import speak_async
 from deskglide.win32_core import (
@@ -62,19 +62,30 @@ class DesktopAgent:
 
         self.running = False
         self.paused = False
+        self._stopping = False
 
     def start_task(self, goal: str, *, demo: bool = False) -> bool:
         goal = (goal or "").strip()
         if not goal:
             return False
+        worker_to_join: threading.Thread | None = None
+        with self._lock:
+            if self.running and self._stopping:
+                worker_to_join = self._worker
+        if worker_to_join is not None and worker_to_join.is_alive():
+            worker_to_join.join(timeout=1.5)
+
         with self._lock:
             if self.running:
+                if self._stopping:
+                    return False
                 # Mid-task steering: steer the current run instead of starting a second one
                 self._steering.append(goal)
                 self.on_event({"type": "step", "step": {"kind": "steer", "summary": f"Steering: {goal}"}})
                 return True
             self.running = True
             self.paused = False
+            self._stopping = False
             self._stop_event.clear()
             self._pause_event.clear()
             self._steering = []
@@ -85,6 +96,9 @@ class DesktopAgent:
         return True
 
     def stop(self, reason: str = "Stopped by user") -> None:
+        with self._lock:
+            if self.running:
+                self._stopping = True
         self._stop_event.set()
         self._pause_event.clear()
         self._confirm_result = False
@@ -168,6 +182,7 @@ class DesktopAgent:
             with self._lock:
                 self.running = False
                 self.paused = False
+                self._stopping = False
 
     def _run_task(self, goal: str) -> None:
         settings = self.get_settings()
@@ -188,6 +203,8 @@ class DesktopAgent:
                 calc_win = None
                 for _ in range(10):
                     if self._stop_event.is_set():
+                        final_msg = "Stopped."
+                        self.on_event({"type": "done", "status": "cancelled", "message": final_msg})
                         return
                     calc_win = focus_window("Calculator")
                     if calc_win:
@@ -249,6 +266,7 @@ class DesktopAgent:
                     prompt_text=prompt,
                     b64_jpeg=shot["b64_jpeg"] if shot else None,
                     on_retry=lambda msg: self.on_event({"type": "status", "status": "running", "message": msg}),
+                    stop_event=self._stop_event,
                 )
 
                 kind = str(action.get("action", "")).lower().strip()
@@ -277,7 +295,7 @@ class DesktopAgent:
                         speak_async(final_msg, settings=settings)
                     break
 
-                # Resolve target UI element + pre-click verification (defensively coerce element_id)
+                # Resolve target UI element + pre-click verification (and focused element for type guardrails)
                 target_elem = None
                 if kind == "click" and action.get("element_id") is not None:
                     try:
@@ -291,6 +309,8 @@ class DesktopAgent:
                         target_elem = verify_target_element(eid, expected_name, fresh_elems)
                         if not target_elem:
                             target_elem = next((e for e in elements if e.get("id") == eid), None)
+                elif kind == "type":
+                    target_elem = get_focused_element_info()
 
                 # Safety guardrails check
                 decision = evaluate_action(
@@ -339,6 +359,31 @@ class DesktopAgent:
                     final_msg = "Stopped."
                     break
 
+                # Re-check live foreground elevation/privacy before physical execution (focus may have shifted)
+                if kind in {"click", "double_click", "right_click", "type", "press_key", "hotkey", "drag", "scroll"}:
+                    live_fg = get_foreground_window_info()
+                    if live_fg:
+                        live_hay = f"{live_fg.title} {live_fg.process_name}".lower()
+                        blocked_l = [b.strip().lower() for b in (settings.blocked_apps or []) if b.strip()]
+                        if any(b in live_hay for b in blocked_l):
+                            final_msg = f"Blocked: '{live_fg.title}' is on the privacy blocklist."
+                            self.on_event({"type": "done", "status": "blocked", "message": final_msg})
+                            break
+                        live_focused = get_focused_element_info() if kind == "type" else target_elem
+                        recheck = evaluate_action(
+                            action,
+                            target_element=live_focused,
+                            foreground_title=live_fg.title,
+                            foreground_elevated=live_fg.elevated,
+                            confirm_risky=False,
+                        )
+                        if not recheck.allowed:
+                            final_msg = recheck.blocked_reason
+                            self.on_event({"type": "done", "status": "blocked", "message": final_msg})
+                            if settings.tts_enabled:
+                                speak_async(final_msg, settings=settings)
+                            break
+
                 # Execute action
                 summary = self._execute_action(kind, action, target_elem, shot, settings)
                 elapsed_ms = int((time.time() - step_t0) * 1000)
@@ -381,6 +426,7 @@ class DesktopAgent:
             with self._lock:
                 self.running = False
                 self.paused = False
+                self._stopping = False
 
     def _run_chess_loop(self, goal: str, settings: Settings, history: list[dict[str, Any]]) -> bool:
         self.on_event({"type": "step", "step": {"kind": "chess", "summary": "Scanning screen for chess board..."}})

@@ -87,6 +87,17 @@ def get_http_client(timeout: float = 45.0) -> httpx.Client:
         return _shared_client
 
 
+def close_http_client() -> None:
+    global _shared_client
+    with _client_lock:
+        if _shared_client is not None:
+            try:
+                _shared_client.close()
+            except Exception:
+                pass
+            _shared_client = None
+
+
 def _extract_json(text: str) -> dict[str, Any]:
     raw = (text or "").strip()
     if raw.startswith("```"):
@@ -178,7 +189,7 @@ def build_user_prompt(
     parts.append(
         f"SCREENSHOT SIZE: {shot.get('width', '?')}x{shot.get('height', '?')} "
         f"(origin {shot.get('screen_left', 0)},{shot.get('screen_top', 0)}, "
-        f"scale {shot.get('scale', 1.0):.3f})"
+        f"scale {float(shot.get('scale') or 1.0):.3f})"
     )
     parts.append(
         f"FOREGROUND: {fg.get('title', 'None')} ({fg.get('process_name', '')})"
@@ -216,6 +227,14 @@ def _model_candidates(settings: Settings) -> list[str]:
     return candidates
 
 
+def _sleep_cancelable(wait_s: float, stop_event: threading.Event | None) -> bool:
+    """Sleep up to wait_s, returning False immediately if stop_event is set."""
+    if stop_event is None:
+        time.sleep(wait_s)
+        return True
+    return not stop_event.wait(timeout=wait_s)
+
+
 def _post_with_retry(
     client: httpx.Client,
     url: str,
@@ -225,10 +244,13 @@ def _post_with_retry(
     timeout: float,
     max_retries: int = 3,
     on_retry: Callable[[str], None] | None = None,
+    stop_event: threading.Event | None = None,
 ) -> httpx.Response:
     """POST with automatic exponential backoff + Retry-After support on 429/5xx/timeouts."""
     last_exc: Exception | None = None
     for attempt in range(max_retries + 1):
+        if stop_event is not None and stop_event.is_set():
+            raise RuntimeError("Cancelled")
         try:
             resp = client.post(url, headers=headers, json=json_payload, timeout=timeout)
             if resp.status_code in {429, 500, 502, 503, 504} and attempt < max_retries:
@@ -240,7 +262,8 @@ def _post_with_retry(
                 if on_retry:
                     reason = "Rate limited (429)" if resp.status_code == 429 else f"Server busy ({resp.status_code})"
                     on_retry(f"{reason} — retrying in {wait_s:.1f}s...")
-                time.sleep(wait_s)
+                if not _sleep_cancelable(wait_s, stop_event):
+                    raise RuntimeError("Cancelled")
                 continue
             return resp
         except (httpx.TimeoutException, httpx.TransportError) as exc:
@@ -249,7 +272,8 @@ def _post_with_retry(
                 wait_s = min(8.0, 1.0 * (2 ** attempt))
                 if on_retry:
                     on_retry(f"Network hiccup — retrying in {wait_s:.1f}s...")
-                time.sleep(wait_s)
+                if not _sleep_cancelable(wait_s, stop_event):
+                    raise RuntimeError("Cancelled") from exc
                 continue
             raise
     if last_exc:
@@ -278,6 +302,7 @@ def _call_gemini(
     b64_jpeg: str | None,
     timeout: float,
     on_retry: Callable[[str], None] | None,
+    stop_event: threading.Event | None = None,
 ) -> tuple[int, str, str]:
     url = f"{base_url}/models/{model}:generateContent"
     parts: list[dict[str, Any]] = [{"text": prompt_text}]
@@ -297,21 +322,27 @@ def _call_gemini(
         "generationConfig": gen_cfg,
     }
     headers = {"x-goog-api-key": api_key, "Content-Type": "application/json"}
-    resp = _post_with_retry(client, url, headers=headers, json_payload=payload, timeout=timeout, on_retry=on_retry)
+    resp = _post_with_retry(
+        client, url, headers=headers, json_payload=payload, timeout=timeout, on_retry=on_retry, stop_event=stop_event
+    )
     # Downgrade or strip thinkingConfig if this model rejects the requested thinking setting
     if resp.status_code == 400 and "thinkingConfig" in gen_cfg:
         err_l = resp.text.lower()
         if "minimal" in err_l and gen_cfg["thinkingConfig"].get("thinkingLevel") == "minimal":
             gen_cfg["thinkingConfig"] = {"thinkingLevel": "low"}
             gen_cfg["maxOutputTokens"] = 1024
-            resp = _post_with_retry(client, url, headers=headers, json_payload=payload, timeout=timeout, on_retry=on_retry)
+            resp = _post_with_retry(
+                client, url, headers=headers, json_payload=payload, timeout=timeout, on_retry=on_retry, stop_event=stop_event
+            )
             err_l = resp.text.lower()
         if resp.status_code == 400 and (
             "thinking" in err_l or "invalid argument" in err_l or "invalid_argument" in err_l
         ):
             gen_cfg.pop("thinkingConfig", None)
             gen_cfg["maxOutputTokens"] = 1024
-            resp = _post_with_retry(client, url, headers=headers, json_payload=payload, timeout=timeout, on_retry=on_retry)
+            resp = _post_with_retry(
+                client, url, headers=headers, json_payload=payload, timeout=timeout, on_retry=on_retry, stop_event=stop_event
+            )
     if resp.status_code >= 400:
         return resp.status_code, "", resp.text[:300]
     data = _safe_json(resp, "Gemini")
@@ -331,6 +362,7 @@ def call_vision_model(
     b64_jpeg: str | None = None,
     timeout: float = 35.0,
     on_retry: Callable[[str], None] | None = None,
+    stop_event: threading.Event | None = None,
 ) -> dict[str, Any]:
     """Send prompt + optional screenshot with pooling, retry/backoff, and automatic model fallback."""
     kind, base_url, _primary = get_effective_endpoint(settings)
@@ -348,7 +380,9 @@ def call_vision_model(
 
     for idx, model in enumerate(models):
         if kind == "gemini":
-            status, text, err = _call_gemini(client, base_url, model, api_key, prompt_text, b64_jpeg, timeout, on_retry)
+            status, text, err = _call_gemini(
+                client, base_url, model, api_key, prompt_text, b64_jpeg, timeout, on_retry, stop_event=stop_event
+            )
             if status < 400:
                 return _extract_json(text)
             last_err = f"Gemini API error ({status}) on {model}: {err}"
@@ -374,7 +408,9 @@ def call_vision_model(
                 "messages": [{"role": "user", "content": content}],
             }
             headers = {"x-api-key": api_key, "anthropic-version": "2023-06-01", "Content-Type": "application/json"}
-            resp = _post_with_retry(client, url, headers=headers, json_payload=payload, timeout=timeout, on_retry=on_retry)
+            resp = _post_with_retry(
+                client, url, headers=headers, json_payload=payload, timeout=timeout, on_retry=on_retry, stop_event=stop_event
+            )
             if resp.status_code < 400:
                 data = _safe_json(resp, "Anthropic")
                 blocks = data.get("content") if isinstance(data.get("content"), list) else []
@@ -425,10 +461,14 @@ def call_vision_model(
             headers["Authorization"] = f"Bearer {api_key}"
             if is_sarvam:
                 headers["api-subscription-key"] = api_key
-        resp = _post_with_retry(client, url, headers=headers, json_payload=payload, timeout=timeout, on_retry=on_retry)
+        resp = _post_with_retry(
+            client, url, headers=headers, json_payload=payload, timeout=timeout, on_retry=on_retry, stop_event=stop_event
+        )
         if is_sarvam and resp.status_code == 400 and "response_format" in resp.text.lower():
             payload.pop("response_format", None)
-            resp = _post_with_retry(client, url, headers=headers, json_payload=payload, timeout=timeout, on_retry=on_retry)
+            resp = _post_with_retry(
+                client, url, headers=headers, json_payload=payload, timeout=timeout, on_retry=on_retry, stop_event=stop_event
+            )
         if resp.status_code < 400:
             data = _safe_json(resp, base_url)
             choices = data.get("choices")
